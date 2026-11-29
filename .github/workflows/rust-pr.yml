@@ -537,7 +537,7 @@ jobs:
 
       - name: Post sticky PR comment
         if: always() && github.event_name == 'pull_request'
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@v3
         with:
           header: cargo-machete
           message: ${{ steps.report.outputs.body }}
@@ -631,7 +631,7 @@ jobs:
 
       - name: Post sticky PR comment
         if: always() && steps.diff.outputs.has_diff == 'true'
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@v3
         with:
           header: cargo-mutants
           message: ${{ steps.report.outputs.body }}
