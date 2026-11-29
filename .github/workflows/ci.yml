@@ -50,6 +50,12 @@ jobs:
           set -o pipefail
           chmod +x .github/actions/rust-clippy/scripts/cargo-with-sccache-fallback.test.sh
           .github/actions/rust-clippy/scripts/cargo-with-sccache-fallback.test.sh
+      - name: Run commit-and-push-writeback script tests
+        shell: bash
+        run: |
+          set -o pipefail
+          chmod +x .github/actions/commit-and-push-writeback/scripts/commit-and-push-writeback.test.sh
+          .github/actions/commit-and-push-writeback/scripts/commit-and-push-writeback.test.sh
 
   rust-coverage-smoke-collect-report:
     # Exercises the "collect" + "report" coverage roles end-to-end against a tiny throwaway

@@ -30,13 +30,27 @@ description: >
   declaring all of those, including an `if:` that skips runs whose own commit message
   matches `commit-message` below (so this job's writeback commit doesn't retrigger itself).
 
+  `push-mode` chooses how the writeback commit lands. `direct` (the default, unchanged
+  behaviour) pushes straight to `target-branch`, retrying per `retry-mode` above. `pr`
+  instead pushes the same commit to a fresh, uniquely-named branch and opens a pull
+  request against `target-branch` with auto-merge enabled - for a repo whose branch
+  protection rejects the direct push outright (see `gh-pat` below), letting the commit earn
+  its required status check through the PR instead of needing a bypass. `retry-mode` and
+  `regenerate-command` do not apply in `pr` mode and are ignored.
+
 inputs:
   gh-pat:
     description: >
       A PAT (not GITHUB_TOKEN) with Contents: read/write on this repo; the caller passes its
       secrets.GH_PAT. GITHUB_TOKEN cannot push straight past branch protection,
       so a composite action step fails loudly here instead of checkout silently falling back
-      to GITHUB_TOKEN or failing with an opaque auth error.
+      to GITHUB_TOKEN or failing with an opaque auth error. Note that Contents: read/write is
+      necessary but not sufficient for `push-mode: direct`: pushing to a branch with a
+      required status check also needs the push itself to be exempt from that check (e.g. a
+      bypass actor/app, or `enforce_admins: false` plus repo-admin permissions), which a
+      plain write-scoped PAT is not. If a `direct` push is rejected with "Required status
+      check ... is expected" even though the PAT has Contents: read/write, use
+      `push-mode: pr` instead - it lands the commit via a PR that earns the check normally.
     required: true
   paths:
     description: Newline- or space-separated file path(s) to stage and commit.
@@ -65,10 +79,37 @@ inputs:
       base. Required when retry-mode is "regenerate"; ignored otherwise.
     required: false
     default: ""
+  push-mode:
+    description: >
+      `direct` (default) pushes the writeback commit straight to `target-branch`, the
+      existing behaviour. `pr` instead pushes the commit to a new branch and opens a pull
+      request against `target-branch` with auto-merge enabled, for a repo whose branch
+      protection rejects direct pushes.
+    required: false
+    default: "direct"
+
+outputs:
+  pr-number:
+    description: >
+      The pull request number opened when `push-mode: pr` produced a commit. Empty in
+      `direct` mode, and empty in `pr` mode when there was nothing to commit.
+    value: ${{ steps.push-via-pr.outputs.pr-number }}
+  pr-url:
+    description: >
+      The pull request URL opened when `push-mode: pr` produced a commit. Empty in
+      `direct` mode, and empty in `pr` mode when there was nothing to commit.
+    value: ${{ steps.push-via-pr.outputs.pr-url }}
 
 runs:
   using: composite
   steps:
+    - name: Verify push-mode is valid
+      shell: bash
+      env:
+        WRITEBACK_PUSH_MODE: ${{ inputs.push-mode }}
+      run: |
+        "$GITHUB_ACTION_PATH/scripts/validate-push-mode.sh" "$WRITEBACK_PUSH_MODE"
+
     - name: Verify gh-pat is configured
       shell: bash
       env:
@@ -82,10 +123,11 @@ runs:
     - name: Verify regenerate-command is configured for regenerate mode
       shell: bash
       env:
+        WRITEBACK_PUSH_MODE: ${{ inputs.push-mode }}
         WRITEBACK_RETRY_MODE: ${{ inputs.retry-mode }}
         WRITEBACK_REGENERATE_COMMAND: ${{ inputs.regenerate-command }}
       run: |
-        if [ "$WRITEBACK_RETRY_MODE" = "regenerate" ] && [ -z "$WRITEBACK_REGENERATE_COMMAND" ]; then
+        if [ "$WRITEBACK_PUSH_MODE" = "direct" ] && [ "$WRITEBACK_RETRY_MODE" = "regenerate" ] && [ -z "$WRITEBACK_REGENERATE_COMMAND" ]; then
           echo "::error::retry-mode is 'regenerate' but regenerate-command is empty. Pass the shell command that regenerates the committed paths from scratch, or switch retry-mode back to 'rebase'."
           exit 1
         fi
@@ -97,6 +139,7 @@ runs:
         git config --global user.name "GitHub Actions"
 
     - name: Commit and push with retry
+      if: inputs.push-mode == 'direct'
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.gh-pat }}
@@ -109,14 +152,16 @@ runs:
       run: |
         set -euo pipefail
 
-        git add -- $WRITEBACK_PATHS
+        set +e
+        "$GITHUB_ACTION_PATH/scripts/stage-and-commit.sh"
+        stage_status=$?
+        set -e
 
-        if git diff --cached --quiet; then
-          echo "No change to commit, nothing to push"
+        if [ "$stage_status" -eq 3 ]; then
           exit 0
+        elif [ "$stage_status" -ne 0 ]; then
+          exit "$stage_status"
         fi
-
-        git commit -m "$WRITEBACK_COMMIT_MESSAGE"
 
         attempt=1
         until git push origin "HEAD:${WRITEBACK_TARGET_BRANCH}"; do
@@ -148,3 +193,50 @@ runs:
             git rebase "origin/${WRITEBACK_TARGET_BRANCH}"
           fi
         done
+
+    - name: Commit and push via PR
+      if: inputs.push-mode == 'pr'
+      id: push-via-pr
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.gh-pat }}
+        WRITEBACK_PATHS: ${{ inputs.paths }}
+        WRITEBACK_COMMIT_MESSAGE: ${{ inputs.commit-message }}
+        WRITEBACK_TARGET_BRANCH: ${{ inputs.target-branch }}
+        WRITEBACK_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        WRITEBACK_RUN_ID: ${{ github.run_id }}
+        WRITEBACK_RUN_ATTEMPT: ${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+
+        set +e
+        "$GITHUB_ACTION_PATH/scripts/stage-and-commit.sh"
+        stage_status=$?
+        set -e
+
+        if [ "$stage_status" -eq 3 ]; then
+          exit 0
+        elif [ "$stage_status" -ne 0 ]; then
+          exit "$stage_status"
+        fi
+
+        sanitized_target="$("$GITHUB_ACTION_PATH/scripts/sanitize-branch-component.sh" "$WRITEBACK_TARGET_BRANCH")"
+        branch_name="writeback/${sanitized_target}-${WRITEBACK_RUN_ID}-${WRITEBACK_RUN_ATTEMPT}"
+
+        git push origin "HEAD:refs/heads/${branch_name}"
+
+        pr_body="Automated writeback from the calling workflow for: ${WRITEBACK_PATHS}
+
+        Run: ${WRITEBACK_RUN_URL}"
+
+        pr_url="$(gh pr create --head "$branch_name" --base "$WRITEBACK_TARGET_BRANCH" --title "$WRITEBACK_COMMIT_MESSAGE" --body "$pr_body")"
+        pr_number="${pr_url##*/}"
+
+        echo "pr-url=${pr_url}" >> "$GITHUB_OUTPUT"
+        echo "pr-number=${pr_number}" >> "$GITHUB_OUTPUT"
+
+        if gh pr merge --auto --squash "$pr_url"; then
+          echo "Auto-merge enabled for ${pr_url}"
+        else
+          echo "::warning::Could not enable auto-merge for ${pr_url} - the PR is open but needs a manual merge."
+        fi
