@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Usage: set-internal-ref-version.sh <version>
+# Usage: set-internal-ref-version.sh <version|main>
 # Rewrites every internal mecha-industries/mecha10-actions self-reference's @<ref> to
-# @<version> across .github/workflows/*.yml and .github/actions/*/action.yml. Idempotent.
+# @<version|main> across .github/workflows/*.yml and .github/actions/*/action.yml. Idempotent.
 set -uo pipefail
 
 version="${1:-}"
 
 if [ -z "$version" ]; then
-  echo "usage: set-internal-ref-version.sh <version>" >&2
-  echo "error: missing required <version> argument" >&2
+  echo "usage: set-internal-ref-version.sh <version|main>" >&2
+  echo "error: missing required <version|main> argument" >&2
   exit 1
 fi
 
-if ! [[ "$version" =~ ^v[0-9]+$ ]] && ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "error: invalid version '${version}' - expected 'v<major>' or 'v<major>.<minor>.<patch>'" >&2
+if [ "$version" != "main" ] && ! [[ "$version" =~ ^v[0-9]+$ ]] && ! [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "error: invalid version '${version}' - expected 'main', 'v<major>', or 'v<major>.<minor>.<patch>'" >&2
   exit 1
 fi
 

@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
-# Usage: check-internal-ref-consistency.sh [expected-version]
+# Usage: check-internal-ref-consistency.sh [expected-ref]
 # Fails if internal mecha-industries/mecha10-actions self-references use more than one
-# distinct version, use @main or any other branch-like moving ref, find zero refs at all,
-# or (when expected-version is given) don't all match it.
+# distinct ref, are pinned to a tag or SHA instead of tracking @main, find zero refs at all,
+# or (when expected-ref is given) don't all match it. mecha10-actions exists to propagate one
+# change to all consumers at once, so @main is the correct and intended ref; a pinned ref left
+# behind after a revert is the drift this check exists to catch.
 set -uo pipefail
 
-expected_version="${1:-}"
+expected_ref="${1:-}"
+
+if [ -n "$expected_ref" ] && [ "$expected_ref" != "main" ] && ! [[ "$expected_ref" =~ ^v[0-9]+(\.[0-9]+\.[0-9]+)?$ ]]; then
+  echo "error: invalid expected-ref '${expected_ref}' - expected 'main', 'v<major>', or 'v<major>.<minor>.<patch>'" >&2
+  exit 1
+fi
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root" || exit 1
@@ -34,8 +41,8 @@ fi
 failed=0
 
 while IFS=$'\t' read -r file lineno ref; do
-  if [[ "$ref" == "main" ]] || [[ "$ref" =~ ^[0-9a-f]{40}$ ]] || ! [[ "$ref" =~ ^v[0-9]+(\.[0-9]+\.[0-9]+)?$ ]]; then
-    echo "${file}:${lineno}: moving/non-version ref '@${ref}'" >&2
+  if [[ "$ref" != "main" ]]; then
+    echo "${file}:${lineno}: pinned ref '@${ref}' - expected @main" >&2
     failed=1
   fi
 done <"$matches_file"
@@ -52,10 +59,10 @@ if [ "$distinct_count" -gt 1 ]; then
   failed=1
 fi
 
-if [ -n "$expected_version" ]; then
+if [ -n "$expected_ref" ]; then
   while IFS=$'\t' read -r file lineno ref; do
-    if [ "$ref" != "$expected_version" ]; then
-      echo "${file}:${lineno}: expected @${expected_version}, found @${ref}" >&2
+    if [ "$ref" != "$expected_ref" ]; then
+      echo "${file}:${lineno}: expected @${expected_ref}, found @${ref}" >&2
       failed=1
     fi
   done <"$matches_file"
@@ -65,4 +72,4 @@ if [ "$failed" -ne 0 ]; then
   exit 1
 fi
 
-echo "ok: all ${match_count} internal ref(s) consistently pinned to @$(printf '%s\n' "$distinct_versions" | head -1)"
+echo "ok: all ${match_count} internal ref(s) consistently tracking @$(printf '%s\n' "$distinct_versions" | head -1)"
