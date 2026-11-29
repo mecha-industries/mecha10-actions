@@ -99,7 +99,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: mecha-industries/mecha10-actions/.github/actions/setup-node-yarn@main
+    - uses: mecha-industries/mecha10-actions/.github/actions/setup-node-yarn@v1
       with:
         cache-key-prefix: ${{ inputs.deps-cache-key-prefix }}
         working-directory: ${{ inputs.working-directory }}
