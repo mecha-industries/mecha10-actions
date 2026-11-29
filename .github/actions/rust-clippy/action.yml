@@ -127,7 +127,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: mecha-industries/mecha10-actions/.github/actions/setup-rust@v1.0.2
+    - uses: mecha-industries/mecha10-actions/.github/actions/setup-rust@main
       with:
         components: clippy
         enable-rust-cache: false

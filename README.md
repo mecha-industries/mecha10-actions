@@ -807,28 +807,31 @@ but not yet extracted (see mecha10-development's CI audit, 2026-11):
 - The yamllint/shellcheck/uv Python-tooling bootstrap pattern used by several non-Python-image
   jobs.
 
-## Cutting a release
+## Staying on `@main`
 
 Every workflow/composite in this repo that calls another action in this same repo does so via an
-absolute `mecha-industries/mecha10-actions/<path>@<ref>` - a relative `./` ref would resolve
+absolute `mecha-industries/mecha10-actions/<path>@main` - a relative `./` ref would resolve
 against a *consumer's* checkout, not this repo's, so absolute refs are mandatory everywhere
-except `.github/workflows/ci.yml`'s own in-repo self-test jobs. Cutting a release means re-pinning
-all of those internal refs and tagging in this exact order - getting it backwards (tag first,
-pin after) produces a tag whose internals still point at a different, possibly moving ref, so
-every downstream consumer that thinks it's pinned is actually following a nested moving target:
+except `.github/workflows/ci.yml`'s own in-repo self-test jobs. All nine consumer repos, and this
+repo's own internal self-references, track `@main` - that's the point of this repo: a change
+merged here reaches every consumer on its next run, by design, not as a hazard to be pinned away.
 
-1. `bash scripts/set-internal-ref-version.sh vX.Y.Z`
-2. Open and merge that PR.
-3. Create the `vX.Y.Z` tag **at that merge commit** - never before it.
-4. Update consumer repos, or let Dependabot's PRs do it.
-5. Advance the moving `v<major>` tag only once no consumer still references the previous tag.
+Because propagation is immediate and fleet-wide, this repo's own CI (`ci.yml`) is the gate that
+matters: a breaking change merged here breaks nine repos at once, so it has to be caught before
+merge, not after. `ci.yml`'s `internal-ref-consistency` job runs
+`scripts/check-internal-ref-consistency.sh` on every PR/push to catch exactly the drift that
+matters now - an internal ref accidentally left pinned to a tag or SHA, or refs that disagree
+with each other.
 
-Step 1 has to be a script rather than left to Dependabot: Dependabot's `github-actions`
-ecosystem only scans `.github/workflows/*` and a root-level `action.yml`/`action.yaml`, never a
-nested `.github/actions/*/action.yml` - so it can never see (and will never bump) the internal
-refs inside `rust-fmt`, `rust-clippy`, and `cached-script`. `ci.yml`'s `internal-ref-consistency`
-job runs `scripts/check-internal-ref-consistency.sh` on every PR/push to catch exactly this -
-more than one version in use, or any ref still pinned to `@main` or another moving ref.
+The `v1*` tags still exist as point-in-time snapshots if a single repo ever needs a deliberate
+temporary pin (e.g. a release freeze): `bash scripts/set-internal-ref-version.sh vX.Y.Z` sets
+this repo's own internal refs to a version just as it can set them back to `main`. That's an
+exception path, not the normal flow - normal flow is everything tracking `@main`.
+
+`scripts/set-internal-ref-version.sh` has to be a script rather than left to Dependabot:
+Dependabot's `github-actions` ecosystem only scans `.github/workflows/*` and a root-level
+`action.yml`/`action.yaml`, never a nested `.github/actions/*/action.yml` - so it can never see
+(and will never bump) the internal refs inside `rust-fmt`, `rust-clippy`, and `cached-script`.
 
 One limitation is inherent to this and not fixable without either breaking external consumers or
 giving up the pin: a PR to this repo that changes `setup-rust` is no longer exercised *through*
