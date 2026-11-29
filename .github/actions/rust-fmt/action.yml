@@ -97,7 +97,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: mecha-industries/mecha10-actions/.github/actions/setup-rust@main
+    - uses: mecha-industries/mecha10-actions/.github/actions/setup-rust@v1
       with:
         components: rustfmt
 
