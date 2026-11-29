@@ -123,11 +123,11 @@ jobs:
     steps:
       - id: filter
         if: inputs.deps-filters == ''
-        uses: mecha-industries/mecha10-actions/.github/actions/deps-changes@v1.0.1
+        uses: mecha-industries/mecha10-actions/.github/actions/deps-changes@v1.0.2
 
       - id: filter-custom
         if: inputs.deps-filters != ''
-        uses: mecha-industries/mecha10-actions/.github/actions/deps-changes@v1.0.1
+        uses: mecha-industries/mecha10-actions/.github/actions/deps-changes@v1.0.2
         with:
           filters: ${{ inputs.deps-filters }}
 
@@ -144,7 +144,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: mecha-industries/mecha10-actions/.github/actions/trivy-scan@v1.0.1
+      - uses: mecha-industries/mecha10-actions/.github/actions/trivy-scan@v1.0.2
         with:
           scanners: vuln
           severity: ${{ inputs.severity }}
@@ -166,7 +166,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: mecha-industries/mecha10-actions/.github/actions/trivy-scan@v1.0.1
+      - uses: mecha-industries/mecha10-actions/.github/actions/trivy-scan@v1.0.2
         with:
           scanners: secret
           severity: ${{ inputs.severity }}
@@ -196,7 +196,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: mecha-industries/mecha10-actions/.github/actions/ci-failure-ticket@v1.0.1
+      - uses: mecha-industries/mecha10-actions/.github/actions/ci-failure-ticket@v1.0.2
         with:
           workflow-name: ${{ inputs.workflow-name }}
           script-path: ${{ inputs.ci-failure-ticket-script-path }}
