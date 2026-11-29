@@ -806,3 +806,31 @@ but not yet extracted (see mecha10-development's CI audit, 2026-11):
   (lower priority once baked into each repo's own dedicated runner image, as mecha10's was).
 - The yamllint/shellcheck/uv Python-tooling bootstrap pattern used by several non-Python-image
   jobs.
+
+## Cutting a release
+
+Every workflow/composite in this repo that calls another action in this same repo does so via an
+absolute `mecha-industries/mecha10-actions/<path>@<ref>` - a relative `./` ref would resolve
+against a *consumer's* checkout, not this repo's, so absolute refs are mandatory everywhere
+except `.github/workflows/ci.yml`'s own in-repo self-test jobs. Cutting a release means re-pinning
+all of those internal refs and tagging in this exact order - getting it backwards (tag first,
+pin after) produces a tag whose internals still point at a different, possibly moving ref, so
+every downstream consumer that thinks it's pinned is actually following a nested moving target:
+
+1. `bash scripts/set-internal-ref-version.sh vX.Y.Z`
+2. Open and merge that PR.
+3. Create the `vX.Y.Z` tag **at that merge commit** - never before it.
+4. Update consumer repos, or let Dependabot's PRs do it.
+5. Advance the moving `v<major>` tag only once no consumer still references the previous tag.
+
+Step 1 has to be a script rather than left to Dependabot: Dependabot's `github-actions`
+ecosystem only scans `.github/workflows/*` and a root-level `action.yml`/`action.yaml`, never a
+nested `.github/actions/*/action.yml` - so it can never see (and will never bump) the internal
+refs inside `rust-fmt`, `rust-clippy`, and `cached-script`. `ci.yml`'s `internal-ref-consistency`
+job runs `scripts/check-internal-ref-consistency.sh` on every PR/push to catch exactly this -
+more than one version in use, or any ref still pinned to `@main` or another moving ref.
+
+One limitation is inherent to this and not fixable without either breaking external consumers or
+giving up the pin: a PR to this repo that changes `setup-rust` is no longer exercised *through*
+`rust-fmt`/`rust-clippy` in that PR's own CI, since those pull the already-released
+`setup-rust`, not the branch - only `ci.yml`'s relative-ref jobs cover what they invoke directly.

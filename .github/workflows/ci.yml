@@ -7,6 +7,19 @@ on:
     branches: [main]
 
 jobs:
+  internal-ref-consistency:
+    name: internal ref consistency
+    runs-on: arc-catfood-minimal
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run internal ref consistency check
+        shell: bash
+        run: |
+          set -o pipefail
+          chmod +x scripts/check-internal-ref-consistency.sh
+          scripts/check-internal-ref-consistency.sh
+
   actionlint:
     name: actionlint
     runs-on: arc-catfood-minimal
