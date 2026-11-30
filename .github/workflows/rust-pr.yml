@@ -603,9 +603,17 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cargo-mutants-report
-          path: ${{ inputs.working-directory }}/mutants.out
+          # Summary files only - mutants.out/log/ holds one log per mutant and is the directory
+          # that caused the org's artifact storage quota incident; never upload it.
+          path: |
+            ${{ inputs.working-directory }}/mutants.out/outcomes.json
+            ${{ inputs.working-directory }}/mutants.out/caught.txt
+            ${{ inputs.working-directory }}/mutants.out/missed.txt
+            ${{ inputs.working-directory }}/mutants.out/timeout.txt
+            ${{ inputs.working-directory }}/mutants.out/unviable.txt
+            ${{ inputs.working-directory }}/mutants.out/lock.json
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 2
 
       - name: Build PR comment body
         if: always() && steps.diff.outputs.has_diff == 'true'

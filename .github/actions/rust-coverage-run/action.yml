@@ -165,7 +165,7 @@ runs:
           ${{ inputs.working-directory }}/coverage-report.txt
           ${{ inputs.working-directory }}/${{ inputs.output-path }}
         if-no-files-found: ignore
-        retention-days: 14
+        retention-days: 2
 
     - name: Write job summary
       if: always()
