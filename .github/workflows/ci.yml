@@ -215,7 +215,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.5
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Argument-heavy real cargo build through the wrapper
         uses: ./.github/actions/run-cargo-with-sccache-fallback

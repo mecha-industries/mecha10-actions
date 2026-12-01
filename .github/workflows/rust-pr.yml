@@ -350,7 +350,7 @@ jobs:
             ${{ runner.os }}-cargo-ci-
 
       - name: Set up sccache
-        uses: mozilla-actions/sccache-action@v0.0.5
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure sccache cache mode (main writes, branches read-only)
         uses: mecha-industries/mecha10-actions/.github/actions/setup-sccache-cache-mode@main
