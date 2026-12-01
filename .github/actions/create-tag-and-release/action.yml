@@ -1,0 +1,114 @@
+name: Create tag and release
+description: >
+  Tags the just-pushed version-bump commit and, by default, creates a matching GitHub
+  Release from the already-drained release notes. Centralizes the "Create Git Tag" (7
+  lines) + "Create GitHub Release" (9 lines) steps duplicated identically across
+  mecha10-dashboard, mecha10-rl, and mecha10-assets' own `version-bump` jobs.
+
+  mecha10-e2e has the tag-only shape (`create-release: false`): it has a "Create Git Tag"
+  step but no "Create GitHub Release" step at all - confirmed against its
+  .github/workflows/pr.yml `version-bump` job, which tags the bump commit and stops there
+  (no artifact is ever published from that repo, so there's nothing to attach release notes
+  to and no #release announcement warranted).
+
+  The release-creation step's existing idempotency is preserved exactly: if `gh release
+  view "$TAG"` already succeeds, it logs "already exists - skipping creation (idempotent
+  retry)" instead of failing, so a retried run of the same tag doesn't error out.
+
+  This action does NOT run actions/checkout - it runs mid-job after the calling job has
+  already checked out the repository with a PAT (not GITHUB_TOKEN), committed and pushed the
+  version-bump commit, and (if create-release is true) drained a changelog into
+  release-notes-path - same ordering as every original caller.
+
+inputs:
+  version:
+    description: The version being released, used to build the tag (<tag-prefix><version>).
+    required: true
+  sha:
+    description: >
+      The commit SHA to tag - the caller passes the SHA of the version-bump commit it just
+      pushed, e.g. ${{ steps.push.outputs.sha }}.
+    required: true
+  gh-pat:
+    description: >
+      A PAT (not GITHUB_TOKEN) with Contents: read/write on this repo, exported as GH_TOKEN
+      for the tag push and (if create-release is true) the `gh release` calls; the caller
+      passes its secrets.GH_PAT. Note that Contents: read/write is necessary but not
+      sufficient for every branch-protection configuration - see
+      commit-and-push-writeback's own gh-pat description for the fuller caveat, which
+      applies here too.
+    required: true
+  release-notes-path:
+    description: >
+      Path to the release notes file (e.g. drain-changelog's own output) passed to `gh
+      release create --notes-file`. Only read when create-release is true.
+    required: false
+    default: "/tmp/release-notes.md"
+  tag-prefix:
+    description: Prefix prepended to version when building the tag, e.g. "v" produces "v1.2.3".
+    required: false
+    default: "v"
+  create-release:
+    description: >
+      When "true" (the default), also creates a GitHub Release for the tag just pushed.
+      Set to "false" for a tag-only repo (mecha10-e2e's shape) - this action still tags but
+      skips the release step entirely, and the release_url output stays empty.
+    required: false
+    default: "true"
+  working-directory:
+    description: Directory to run the tag/release commands from, relative to the caller's checkout root.
+    required: false
+    default: "."
+
+outputs:
+  tag:
+    description: The tag created, e.g. "v1.2.3".
+    value: ${{ steps.tag.outputs.tag }}
+  release_url:
+    description: >
+      The GitHub Release URL for the tag just created, written via `gh release view
+      --json url -q .url` - empty when create-release is false.
+    value: ${{ steps.release.outputs.release_url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Create Git Tag
+      id: tag
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GH_TOKEN: ${{ inputs.gh-pat }}
+        TAG_VERSION: ${{ inputs.version }}
+        TAG_SHA: ${{ inputs.sha }}
+        TAG_PREFIX: ${{ inputs.tag-prefix }}
+      run: |
+        set -euo pipefail
+
+        TAG="${TAG_PREFIX}${TAG_VERSION}"
+
+        git tag "$TAG" "$TAG_SHA"
+        git push origin "$TAG"
+        echo "Tagged $TAG_SHA as $TAG"
+
+        echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+    - name: Create GitHub Release
+      id: release
+      if: inputs.create-release == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GH_TOKEN: ${{ inputs.gh-pat }}
+        TAG: ${{ steps.tag.outputs.tag }}
+        RELEASE_NOTES_PATH: ${{ inputs.release-notes-path }}
+      run: |
+        set -euo pipefail
+
+        if gh release view "$TAG" >/dev/null 2>&1; then
+          echo "GitHub Release $TAG already exists - skipping creation (idempotent retry)"
+        else
+          gh release create "$TAG" --title "$TAG" --notes-file "$RELEASE_NOTES_PATH"
+        fi
+
+        echo "release_url=$(gh release view "$TAG" --json url -q .url)" >> "$GITHUB_OUTPUT"

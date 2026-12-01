@@ -69,6 +69,12 @@ jobs:
           set -o pipefail
           chmod +x .github/actions/commit-and-push-writeback/scripts/commit-and-push-writeback.test.sh
           .github/actions/commit-and-push-writeback/scripts/commit-and-push-writeback.test.sh
+      - name: Run drain-changelog script tests
+        shell: bash
+        run: |
+          set -o pipefail
+          chmod +x .github/actions/drain-changelog/scripts/drain-changelog.test.sh
+          .github/actions/drain-changelog/scripts/drain-changelog.test.sh
 
   rust-coverage-smoke-collect-report:
     # Exercises the "collect" + "report" coverage roles end-to-end against a tiny throwaway

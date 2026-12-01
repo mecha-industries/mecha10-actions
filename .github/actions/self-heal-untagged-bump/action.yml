@@ -1,0 +1,75 @@
+name: Self-heal untagged bump commit
+description: >
+  If the caller's current HEAD is itself a `chore: bump version to X.Y.Z` commit and the
+  matching tag doesn't exist yet on origin, creates and pushes that tag now. This makes a
+  stalled tag self-heal on the very next push/dispatched run, instead of requiring a manual
+  fix. Centralizes the 17-line step body duplicated byte-for-byte across mecha10-dashboard,
+  mecha10-rl, mecha10-e2e, and mecha10-assets' own `version-bump` jobs.
+
+  Never fails: if HEAD is not a bump commit, or the matching tag already exists on origin,
+  it logs that and does nothing - same idempotent, always-succeeds behaviour as the step it
+  replaces.
+
+  The commit-message regex this action matches
+  (`^chore: bump version to ([0-9]+\.[0-9]+\.[0-9]+)`) is taken verbatim from the existing
+  step body and is NOT derived from `tag-prefix` below - the two are deliberately
+  independent. The commit-message format is a fixed convention shared by every caller's own
+  "Commit and push version bump" step; `tag-prefix` only controls what this action itself
+  prepends to the extracted version when building the tag to check/create. Changing
+  `tag-prefix` does not and must not change what commit-message shape this action
+  recognizes as a bump commit.
+
+  This action does NOT run actions/checkout - it runs mid-job after the calling job has
+  already checked out the repository with a PAT (not GITHUB_TOKEN, so the resulting remote
+  is push-authenticated), same requirement as this repo's commit-and-push-writeback action.
+
+inputs:
+  gh-pat:
+    description: >
+      A PAT (not GITHUB_TOKEN) with Contents: read/write on this repo, exported as GH_TOKEN
+      for the tag push; the caller passes its secrets.GH_PAT. Note that Contents: read/write
+      is necessary but not sufficient for pushing a tag past some branch-protection
+      configurations - see commit-and-push-writeback's own gh-pat description for the fuller
+      caveat, which applies here too.
+    required: true
+  tag-prefix:
+    description: >
+      Prefix prepended to the extracted version when building the tag to check for and
+      create, e.g. "v" produces "v1.2.3". Independent of the commit-message regex this
+      action matches against HEAD - see this action's own description.
+    required: false
+    default: "v"
+  working-directory:
+    description: Directory to run the self-heal check from, relative to the caller's checkout root.
+    required: false
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - name: Self-heal untagged bump commit
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GH_TOKEN: ${{ inputs.gh-pat }}
+        SELF_HEAL_TAG_PREFIX: ${{ inputs.tag-prefix }}
+      run: |
+        set -euo pipefail
+
+        HEAD_SHA=$(git rev-parse HEAD)
+        HEAD_MSG=$(git log -1 --format=%s HEAD)
+
+        if [[ "$HEAD_MSG" =~ ^chore:\ bump\ version\ to\ ([0-9]+\.[0-9]+\.[0-9]+) ]]; then
+          VERSION="${BASH_REMATCH[1]}"
+          TAG="${SELF_HEAL_TAG_PREFIX}${VERSION}"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists on origin, nothing to self-heal"
+          else
+            echo "HEAD (${HEAD_SHA}) is bump commit for ${VERSION} but ${TAG} is missing on origin — creating it now"
+            git tag "$TAG" "$HEAD_SHA"
+            git push origin "$TAG"
+          fi
+        else
+          echo "HEAD is not a version-bump commit, nothing to self-heal"
+        fi
