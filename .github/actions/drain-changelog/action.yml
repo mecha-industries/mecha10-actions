@@ -1,0 +1,73 @@
+name: Drain CHANGELOG
+description: >
+  Moves a repo's accumulated `## [Unreleased]` CHANGELOG.md entries into a new dated
+  `## [<version>] - <date>` section, and writes that same drained body to a release-notes
+  file for a later `gh release create --notes-file` step. Ships its own reconciled copy of
+  drain-changelog.sh - the script that used to be duplicated byte-for-byte (code, excluding
+  header comments; confirmed by sha1 across all four) across mecha10-dashboard,
+  mecha10-assets, mecha10-rl, and mecha10-e2e's own `version-bump` jobs - at
+  scripts/drain-changelog.sh inside this action's own directory, and invokes it directly off
+  disk via GITHUB_ACTION_PATH by default, same pattern as this repo's notify-slack action.
+
+  This action does NOT run actions/checkout - like notify-slack and commit-and-push-writeback,
+  it runs mid-job after the calling job has already checked out the repository (the caller's
+  `version-bump` job checks out before this step runs) and already performed the version
+  bump this action's output feeds into. A caller that overrides script-path to point at a
+  path inside its own checkout must have run actions/checkout itself already, same
+  requirement as always.
+
+  Three of the four original callers (mecha10-dashboard, mecha10-rl, mecha10-e2e) also run a
+  "Smoke-test drain-changelog.sh" step immediately before invoking the script. That smoke
+  test stays in the caller for now - it exercises the caller's own historical copy of this
+  script, not this action, and absorbing it here is out of scope for this change.
+
+inputs:
+  version:
+    description: >
+      The new version being released, used to build the new CHANGELOG.md section header
+      (`## [<version>] - <date>`) - the caller passes e.g.
+      ${{ steps.calver.outputs.new_version }}.
+    required: true
+  changelog-path:
+    description: Path (relative to working-directory) to the CHANGELOG.md to drain.
+    required: false
+    default: "CHANGELOG.md"
+  release-notes-path:
+    description: >
+      Path to write the drained Unreleased body to, for a later `gh release create
+      --notes-file` step to consume. A placeholder line is written here instead if the
+      Unreleased section was empty.
+    required: false
+    default: "/tmp/release-notes.md"
+  working-directory:
+    description: Directory to run the script from, relative to the caller's checkout root.
+    required: false
+    default: "."
+  script-path:
+    description: >
+      Escape hatch for a repo with a genuinely bespoke variant of the drain script. Path
+      (relative to working-directory) to a script to run instead of this action's bundled
+      scripts/drain-changelog.sh. Leave empty (the default) to use the bundled script - that
+      is the right choice for every repo that has not deliberately diverged.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Drain CHANGELOG.md Unreleased section
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DRAIN_VERSION: ${{ inputs.version }}
+        DRAIN_CHANGELOG_PATH: ${{ inputs.changelog-path }}
+        DRAIN_NOTES_PATH: ${{ inputs.release-notes-path }}
+        SCRIPT_PATH: ${{ inputs.script-path }}
+        BUNDLED_SCRIPT: ${{ github.action_path }}/scripts/drain-changelog.sh
+      run: |
+        set -euo pipefail
+
+        script="${SCRIPT_PATH:-$BUNDLED_SCRIPT}"
+        chmod +x "$script"
+
+        "$script" "$DRAIN_VERSION" "$DRAIN_CHANGELOG_PATH" "$DRAIN_NOTES_PATH"
