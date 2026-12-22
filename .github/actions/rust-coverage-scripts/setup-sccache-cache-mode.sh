@@ -50,6 +50,7 @@ set -euo pipefail
 # production behavior is unaffected by this name (each of the three source
 # repos used a different override name here; none of them set it in
 # production, so picking one canonical name is a no-op behavior change).
+echo "SCCACHE_IDLE_TIMEOUT=0" >>"$GITHUB_ENV"
 S3_ENDPOINT="${SCCACHE_S3_ENDPOINT:-http://10.10.10.32:9000}"
 if [[ -n "${SCCACHE_S3_ACCESS_KEY:-}" && -n "${SCCACHE_S3_SECRET_KEY:-}" ]]; then
   if curl -fsS --max-time 5 "${S3_ENDPOINT}/minio/health/live" >/dev/null 2>&1; then

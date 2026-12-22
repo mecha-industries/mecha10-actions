@@ -214,6 +214,9 @@ if [[ $status -eq 0 ]]; then echo "PASS: exits 0 when S3 is unreachable"; else e
 assert_contains "$out" "unreachable - falling back to local disk cache" "reports the fallback when S3 is unreachable"
 assert_contains "$(cat "$env9")" "SCCACHE_DIR=${home9}/.cache/sccache-scratch" "falls back to the local scratch dir when S3 is unreachable"
 
+assert_contains "$(cat "$env8")" "SCCACHE_IDLE_TIMEOUT=0" "S3 mode keeps the sccache server alive"
+assert_contains "$(cat "$env9")" "SCCACHE_IDLE_TIMEOUT=0" "local mode keeps the sccache server alive"
+
 if [[ $fail -ne 0 ]]; then
   echo "One or more tests FAILED"
   exit 1
