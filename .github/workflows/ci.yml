@@ -264,7 +264,7 @@ jobs:
     secrets: inherit
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
     with:
       runs-on-rust: arc-catfood-rust
       working-directory: .github/smoke-fixtures/rust-coverage
