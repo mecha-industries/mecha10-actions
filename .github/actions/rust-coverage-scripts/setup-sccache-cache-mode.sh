@@ -50,6 +50,23 @@ set -euo pipefail
 # production behavior is unaffected by this name (each of the three source
 # repos used a different override name here; none of them set it in
 # production, so picking one canonical name is a no-op behavior change).
+S3_ENDPOINT="${SCCACHE_S3_ENDPOINT:-http://10.10.10.32:9000}"
+if [[ -n "${SCCACHE_S3_ACCESS_KEY:-}" && -n "${SCCACHE_S3_SECRET_KEY:-}" ]]; then
+  if curl -fsS --max-time 5 "${S3_ENDPOINT}/minio/health/live" >/dev/null 2>&1; then
+    echo "::add-mask::${SCCACHE_S3_SECRET_KEY}"
+    {
+      echo "SCCACHE_BUCKET=${SCCACHE_S3_BUCKET:-sccache}"
+      echo "SCCACHE_ENDPOINT=${S3_ENDPOINT}"
+      echo "SCCACHE_REGION=us-east-1"
+      echo "SCCACHE_S3_USE_SSL=false"
+      echo "AWS_ACCESS_KEY_ID=${SCCACHE_S3_ACCESS_KEY}"
+      echo "AWS_SECRET_ACCESS_KEY=${SCCACHE_S3_SECRET_KEY}"
+    } >>"$GITHUB_ENV"
+    echo "[setup-sccache-cache-mode] shared S3 cache at ${S3_ENDPOINT} (read+write for every job)"
+    exit 0
+  fi
+  echo "[setup-sccache-cache-mode] ${S3_ENDPOINT} unreachable - falling back to local disk cache"
+fi
 PERSISTENT_CACHE_MOUNT="${SCCACHE_PERSISTENT_MOUNT:-/data/sccache}"
 
 # On most runners $HOME is writable and that's where we want the cache to
