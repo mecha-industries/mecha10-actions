@@ -2,6 +2,8 @@
 # Smoke tests for setup-sccache-cache-mode.sh.
 set -euo pipefail
 
+unset SCCACHE_S3_ACCESS_KEY SCCACHE_S3_SECRET_KEY SCCACHE_S3_ENDPOINT SCCACHE_S3_BUCKET
+
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$script_dir/setup-sccache-cache-mode.sh"
 

@@ -176,6 +176,9 @@ jobs:
     name: setup-sccache-cache-mode action smoke test
     runs-on: arc-catfood-minimal
     timeout-minutes: 10
+    env:
+      SCCACHE_S3_ACCESS_KEY: ''
+      SCCACHE_S3_SECRET_KEY: ''
     steps:
       - uses: actions/checkout@v7
 
