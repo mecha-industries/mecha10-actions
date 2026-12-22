@@ -277,7 +277,7 @@ jobs:
   clippy:
     name: clippy
     if: inputs.enable_clippy
-    needs: [changes, fmt]
+    needs: [changes]
     runs-on: ${{ inputs.runs-on-rust }}
     timeout-minutes: 30
     permissions:
@@ -314,7 +314,7 @@ jobs:
   test:
     name: test
     if: inputs.enable_test
-    needs: [changes, fmt]
+    needs: [changes]
     runs-on: ${{ inputs.runs-on-rust }}
     timeout-minutes: 30
     permissions:
@@ -338,13 +338,12 @@ jobs:
           enable-rust-cache: false
           fast-linker: ${{ inputs.fast-linker }}
 
-      - name: Cache cargo registry/git/target
+      - name: Cache cargo registry/git
         uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            ${{ inputs.working-directory }}/target
           key: ${{ runner.os }}-cargo-ci-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-ci-
@@ -390,7 +389,7 @@ jobs:
   doctest:
     name: doctest
     if: inputs.enable_doctest
-    needs: [changes, fmt]
+    needs: [changes]
     runs-on: ${{ inputs.runs-on-rust }}
     timeout-minutes: 30
     permissions:
@@ -428,7 +427,7 @@ jobs:
     # continue-on-error so a coverage dip never fails the job or the PR.
     name: coverage
     if: inputs.enable_coverage
-    needs: [changes, fmt]
+    needs: [changes]
     runs-on: ${{ inputs.runs-on-rust }}
     timeout-minutes: 45
     permissions:
@@ -485,7 +484,6 @@ jobs:
     # Advisory only - unused-dependency scan, never gates; posts its own sticky PR comment.
     name: cargo-machete (unused deps)
     if: inputs.enable_cargo_machete
-    needs: [fmt]
     runs-on: ${{ inputs.runs-on-rust }}
     timeout-minutes: 15
     permissions:
@@ -547,7 +545,6 @@ jobs:
     # diff to scope to) and when the diff touches no .rs lines.
     name: cargo-mutants (PR diff)
     if: inputs.enable_cargo_mutants && github.event_name == 'pull_request'
-    needs: [fmt]
     runs-on: ${{ inputs.runs-on-rust }}
     timeout-minutes: 60
     permissions:
