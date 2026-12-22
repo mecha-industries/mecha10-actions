@@ -86,6 +86,14 @@ inputs:
     required: false
     default: 'true'
 
+  enable-rust-cache:
+    description: >
+      Forwarded to setup-rust's enable-rust-cache input. Set to 'false' when the calling job
+      already manages its own build cache (e.g. sccache), so the toolchain step does not also
+      restore and save a Swatinem/rust-cache entry.
+    required: false
+    default: 'true'
+
 outputs:
   outcome:
     description: success or failure - the cargo fmt step's own outcome.
@@ -100,6 +108,7 @@ runs:
     - uses: mecha-industries/mecha10-actions/.github/actions/setup-rust@main
       with:
         components: rustfmt
+        enable-rust-cache: ${{ inputs.enable-rust-cache }}
 
     - id: scan
       name: cargo fmt --check

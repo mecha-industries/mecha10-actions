@@ -176,6 +176,9 @@ jobs:
     name: setup-sccache-cache-mode action smoke test
     runs-on: arc-catfood-minimal
     timeout-minutes: 10
+    env:
+      SCCACHE_S3_ACCESS_KEY: ''
+      SCCACHE_S3_SECRET_KEY: ''
     steps:
       - uses: actions/checkout@v7
 
@@ -257,3 +260,40 @@ jobs:
             hello world
             --features
             extra
+
+  rust-pr-single-job-smoke:
+    name: rust-pr single-job smoke test
+    uses: ./.github/workflows/rust-pr.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      pull-requests: write
+    with:
+      runs-on-rust: arc-catfood-rust
+      working-directory: .github/smoke-fixtures/rust-coverage
+      single-job: true
+      enable_fmt: true
+      enable_clippy: true
+      enable_test: true
+
+  rust-pr-single-job-smoke-verify:
+    name: rust-pr single-job smoke test (verify outputs)
+    needs: [rust-pr-single-job-smoke]
+    if: ${{ !cancelled() }}
+    runs-on: arc-catfood-minimal
+    timeout-minutes: 5
+    steps:
+      - name: Every check reported success through the single job
+        shell: bash
+        env:
+          RESULT: ${{ needs.rust-pr-single-job-smoke.result }}
+          FMT: ${{ needs.rust-pr-single-job-smoke.outputs.fmt_outcome }}
+          CLIPPY: ${{ needs.rust-pr-single-job-smoke.outputs.clippy_outcome }}
+          TEST: ${{ needs.rust-pr-single-job-smoke.outputs.test_outcome }}
+        run: |
+          set -euo pipefail
+          echo "result=$RESULT fmt=$FMT clippy=$CLIPPY test=$TEST"
+          [ "$RESULT" = "success" ]
+          [ "$FMT" = "success" ]
+          [ "$CLIPPY" = "success" ]
+          [ "$TEST" = "success" ]
