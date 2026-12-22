@@ -102,6 +102,10 @@ runs:
         restore-keys: |
           ${{ runner.os }}-cargo-coverage-run-
 
+    - name: Pick a per-job sccache server port
+      shell: bash
+      run: '[ -n "${SCCACHE_SERVER_PORT:-}" ] || echo "SCCACHE_SERVER_PORT=$((4300 + RANDOM % 2000))" >> "$GITHUB_ENV"'
+
     - name: Set up sccache
       uses: mozilla-actions/sccache-action@v0.0.5
 
