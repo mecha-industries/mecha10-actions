@@ -3,8 +3,10 @@ name: CI
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+
+concurrency:
+  group: pr-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   internal-ref-consistency:
@@ -213,6 +215,9 @@ jobs:
 
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Pick a per-job sccache server port
+        run: '[ -n "${SCCACHE_SERVER_PORT:-}" ] || echo "SCCACHE_SERVER_PORT=$((4300 + RANDOM % 2000))" >> "$GITHUB_ENV"'
 
       - name: Set up sccache
         uses: mozilla-actions/sccache-action@v0.0.5
