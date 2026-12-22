@@ -586,20 +586,22 @@ once via `uses:` at the *job* level and owns its own job graph. This repo has on
 
 ### security-scan.yml
 
-The shared engine behind every mecha-industries repo's `security.yml`: a `changes` gate (skip the
-vulnerability scan on PRs/pushes that touch no dependency manifest), `trivy-vuln` and
-`trivy-secret` scan jobs built on this repo's own `trivy-scan` action, an optional
-`required-checks` aggregate gate, and an optional `ci-failure-ticket` job. Every point where the
+The shared engine behind every mecha-industries repo's `security.yml`. It is one job (one pod) with
+steps: a dependency-manifest detection step (skips the vulnerability scan on PRs/pushes that touch
+no dependency manifest), a Trivy secret scan step and a Trivy vulnerability scan step built on this
+repo's own `trivy-scan` action, and an optional ticket-filing step on a scan failure. The job is
+named `Security scan`, or `Security Scan required checks` when `enable-required-checks` is true, so
+there is no separate aggregator job; it fails whenever any scan step fails. Every point where the
 seven current `security.yml` callers diverge (gating formula, Trivy DB mirror, caching, script
 path, whether `required-checks`/`changes` even exist) is a `workflow_call` input - see the input
 descriptions in `security-scan.yml` itself for the full list and defaults.
 
-Every job, including `trivy-vuln`/`trivy-secret`, runs on the single `minimal-runner-label` runner
+The job runs on the single `minimal-runner-label` runner
 (default `arc-catfood-minimal`) with no `container:` block: `trivy-scan` is called with
 `direct-binary: true`, which downloads the Trivy binary and runs it from a plain shell step instead
 of delegating to the Docker-container `aquasecurity/trivy-action`, so no Docker CLI on the runner
 host is needed. The workflow also exposes a top-level `workflow_call` `changes` output (alongside
-the existing `deps` output), passed through from the `changes` job's `deps-changes` call - for a
+the existing `deps` output), passed through from the `deps-changes` step - for a
 monorepo caller whose `deps-filters` defines one key per package, the CALLING workflow can gate its
 own downstream jobs per package off this output, e.g.
 `contains(fromJSON(needs.security-scan.outputs.changes), 'crate-a')`.
@@ -647,7 +649,7 @@ jobs:
 
 Leave every other `with:` input unset to get `security-scan.yml`'s defaults (vuln + secret scans
 both enabled, `HIGH,CRITICAL` severity, deps-gated vuln scan bypassed only on `schedule`,
-`required-checks` and `ci-failure-ticket` both enabled, default script path, no DB caching). Pass
+`required-checks` naming and `ci-failure-ticket` both enabled, default script path, no DB caching). Pass
 only the inputs a given repo actually needs to diverge from that baseline - see `security-scan.yml`
 for the complete input list.
 
@@ -726,6 +728,12 @@ hoist — they stay in each repo's own caller `pr.yml`.
 `required-checks` **always stays in the caller**, named exactly as branch protection expects today
 — see the "Required-check naming" warning above; the same risk applies here; verified per repo
 below.
+
+Set `single-job: true` to run the enabled `fmt`, `clippy` and `test` checks as steps of one
+`fmt + clippy + test` job (one pod, one checkout, one toolchain, one sccache and target dir) instead
+of three jobs. All three still run when an earlier one fails, and the job fails if any failed. The
+`fmt_*`, `clippy_*` and `test_outcome` workflow outputs are populated in both modes. Default
+`false` keeps the separate jobs.
 
 Minimal thin-caller example (mecha10-nodes shape — single workspace, no sharding):
 

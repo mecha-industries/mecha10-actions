@@ -37,6 +37,13 @@ inputs:
         - '**/go.mod'
         - '**/go.sum'
 
+  checkout:
+    description: >
+      Whether this action runs actions/checkout itself. Set to 'false' when the calling job has
+      already checked out the repository, to avoid a second checkout.
+    required: false
+    default: 'true'
+
 outputs:
   deps:
     description: Whether any dependency manifest matched the filters.
@@ -54,7 +61,8 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v7
+    - if: inputs.checkout == 'true'
+      uses: actions/checkout@v7
     - uses: dorny/paths-filter@v4
       id: filter
       with:

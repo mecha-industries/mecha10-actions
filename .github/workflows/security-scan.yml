@@ -12,11 +12,11 @@ on:
         type: string
         default: 'HIGH,CRITICAL'
       enable-vuln:
-        description: Whether to run the trivy-vuln job at all. Set false for repos with no dependency manifests (e.g. shell-script-only repos).
+        description: Whether to run the vulnerability scan step at all. Set false for repos with no dependency manifests (e.g. shell-script-only repos).
         type: boolean
         default: true
       enable-secret:
-        description: Whether to run the trivy-secret job.
+        description: Whether to run the secret scan step.
         type: boolean
         default: true
       deps-filters:
@@ -28,9 +28,9 @@ on:
         default: ''
       require-deps-change:
         description: >
-          Whether trivy-vuln is gated on the `changes` job's dependency-manifest detection at
-          all. Set false for a caller that wants trivy-vuln to run unconditionally on every
-          trigger regardless of what changed (no `changes` job runs in that case either).
+          Whether the vulnerability scan step is gated on the dependency-manifest detection step
+          at all. Set false for a caller that wants it to run unconditionally on every trigger
+          regardless of what changed (the detection step is skipped in that case too).
         type: boolean
         default: true
       vuln-always-on-push:
@@ -66,7 +66,7 @@ on:
         type: string
         default: ''
       enable-ci-failure-ticket:
-        description: Whether to run the ci-failure-ticket job on a trivy-vuln/trivy-secret failure.
+        description: Whether to file a ticket when the vulnerability or secret scan step fails.
         type: boolean
         default: true
       ci-failure-ticket-script-path:
@@ -83,68 +83,82 @@ on:
         type: string
         default: 'Security Scan'
       enable-required-checks:
-        description: Whether to run the required-checks aggregate gate job (changes, trivy-vuln, trivy-secret).
+        description: >
+          Whether the scan job is reported under the name "Security Scan required checks"
+          (true) or "Security scan" (false). The scan runs as a single job, so it already fails
+          whenever any scan step fails; there is no separate aggregator job and no extra pod.
+          Callers that keep their own caller-side aggregator named "Security Scan required checks"
+          should leave this false.
         type: boolean
         default: true
       minimal-runner-label:
         description: >
-          Runner label for all jobs, including trivy-vuln/trivy-secret: trivy-scan is invoked with
+          Runner label for the scan job: trivy-scan is invoked with
           direct-binary: true, so no Docker CLI / container job is required.
         type: string
         default: 'arc-catfood-minimal'
     outputs:
       deps:
-        description: Whether any dependency manifest matched (the `changes` job's `deps` output).
-        value: ${{ jobs.changes.outputs.deps }}
+        description: Whether any dependency manifest matched (the detection step's `deps` output).
+        value: ${{ jobs.scan.outputs.deps }}
       changes:
         description: >
-          JSON array of the `changes` job's matched filter keys, for a monorepo caller to gate its
+          JSON array of the detection step's matched filter keys, for a monorepo caller to gate its
           own downstream jobs per package, e.g. `contains(fromJSON(needs.security-scan.outputs.changes), 'crate-a')`.
-        value: ${{ jobs.changes.outputs.changes }}
+        value: ${{ jobs.scan.outputs.changes }}
 
 permissions:
   contents: read
 
 jobs:
-  changes:
-    name: changes
-    if: github.event_name != 'schedule' && inputs.enable-vuln && inputs.require-deps-change
+  scan:
+    name: ${{ inputs.enable-required-checks && 'Security Scan required checks' || 'Security scan' }}
     runs-on: ${{ inputs.minimal-runner-label }}
-    timeout-minutes: 10
+    timeout-minutes: 40
     permissions:
       contents: read
       pull-requests: read
     outputs:
-      # Branches explicitly on which step ran (inputs.deps-filters) rather than on step output
-      # truthiness: the skipped step's output is '', but the string "false" from the step that did
-      # run is also truthy in a GitHub `||` expression, so `a || b` would be fragile here.
       deps: ${{ inputs.deps-filters == '' && steps.filter.outputs.deps || steps.filter-custom.outputs.deps }}
       changes: ${{ inputs.deps-filters == '' && steps.filter.outputs.changes || steps.filter-custom.outputs.changes }}
     steps:
+      - uses: actions/checkout@v7
+
       - id: filter
-        if: inputs.deps-filters == ''
+        if: github.event_name != 'schedule' && inputs.enable-vuln && inputs.require-deps-change && inputs.deps-filters == ''
         uses: mecha-industries/mecha10-actions/.github/actions/deps-changes@main
+        with:
+          checkout: 'false'
 
       - id: filter-custom
-        if: inputs.deps-filters != ''
+        if: github.event_name != 'schedule' && inputs.enable-vuln && inputs.require-deps-change && inputs.deps-filters != ''
         uses: mecha-industries/mecha10-actions/.github/actions/deps-changes@main
         with:
           filters: ${{ inputs.deps-filters }}
+          checkout: 'false'
 
-  trivy-vuln:
-    name: Trivy vulnerability scan
-    needs: changes
-    if: >-
-      always() && inputs.enable-vuln &&
-      (inputs.require-deps-change == false ||
-       github.event_name == 'schedule' ||
-       (inputs.vuln-always-on-push && github.event_name == 'push') ||
-       needs.changes.outputs.deps == 'true')
-    runs-on: ${{ inputs.minimal-runner-label }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: mecha-industries/mecha10-actions/.github/actions/trivy-scan@main
+      - id: secret
+        name: Trivy secret scan
+        if: ${{ !cancelled() && inputs.enable-secret }}
+        uses: mecha-industries/mecha10-actions/.github/actions/trivy-scan@main
+        with:
+          scanners: secret
+          severity: ${{ inputs.severity }}
+          scan-ref: ${{ inputs.scan-ref }}
+          resilient-install: ${{ inputs.resilient-install }}
+          trivy-version: ${{ inputs.trivy-version }}
+          direct-binary: true
+
+      - id: vuln
+        name: Trivy vulnerability scan
+        if: >-
+          !cancelled() && inputs.enable-vuln &&
+          (inputs.require-deps-change == false ||
+           github.event_name == 'schedule' ||
+           (inputs.vuln-always-on-push && github.event_name == 'push') ||
+           steps.filter.outputs.deps == 'true' ||
+           steps.filter-custom.outputs.deps == 'true')
+        uses: mecha-industries/mecha10-actions/.github/actions/trivy-scan@main
         with:
           scanners: vuln
           severity: ${{ inputs.severity }}
@@ -157,46 +171,9 @@ jobs:
           cache-write: ${{ inputs.cache-write }}
           direct-binary: true
 
-  trivy-secret:
-    name: Trivy secret scan
-    # Deliberately not gated by `changes` (unlike trivy-vuln): a secret can be introduced by
-    # any file change, not just a dependency-manifest change.
-    if: always() && inputs.enable-secret
-    runs-on: ${{ inputs.minimal-runner-label }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: mecha-industries/mecha10-actions/.github/actions/trivy-scan@main
-        with:
-          scanners: secret
-          severity: ${{ inputs.severity }}
-          scan-ref: ${{ inputs.scan-ref }}
-          resilient-install: ${{ inputs.resilient-install }}
-          trivy-version: ${{ inputs.trivy-version }}
-          direct-binary: true
-
-  required-checks:
-    name: Security Scan required checks
-    needs: [changes, trivy-vuln, trivy-secret]
-    if: always() && inputs.enable-required-checks
-    runs-on: ${{ inputs.minimal-runner-label }}
-    timeout-minutes: 10
-    steps:
-      - name: Fail if any required job failed or was cancelled
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-        shell: bash
-        run: exit 1
-
-  ci-failure-ticket:
-    name: ci-failure-ticket
-    needs: [trivy-vuln, trivy-secret]
-    if: always() && inputs.enable-ci-failure-ticket && contains(needs.*.result, 'failure')
-    runs-on: ${{ inputs.minimal-runner-label }}
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: mecha-industries/mecha10-actions/.github/actions/ci-failure-ticket@main
+      - name: File CI failure ticket
+        if: ${{ !cancelled() && inputs.enable-ci-failure-ticket && (steps.secret.outcome == 'failure' || steps.vuln.outcome == 'failure') }}
+        uses: mecha-industries/mecha10-actions/.github/actions/ci-failure-ticket@main
         with:
           workflow-name: ${{ inputs.workflow-name }}
           script-path: ${{ inputs.ci-failure-ticket-script-path }}
