@@ -176,6 +176,44 @@ fi
 assert_contains "$out" "HOME (${home7}) is writable" "falls back to HOME when the data mount exists but isn't writable"
 assert_contains "$(cat "$env7")" "SCCACHE_DIR=${home7}/.cache/sccache-scratch" "uses HOME-based scratch dir when the data mount isn't writable"
 
+home8="$work_dir/home8"
+mkdir -p "$home8/srv/minio/health"
+: > "$home8/srv/minio/health/live"
+port8=$((20000 + RANDOM % 20000))
+(cd "$home8/srv" && exec python3 -m http.server "$port8" --bind 127.0.0.1 >/dev/null 2>&1) &
+srv8=$!
+for _ in $(seq 1 50); do curl -fsS "http://127.0.0.1:${port8}/minio/health/live" >/dev/null 2>&1 && break; sleep 0.1; done
+env8="$work_dir/env8"
+set +e
+out=$(env HOME="$home8" GITHUB_REF="refs/heads/feature" GITHUB_EVENT_NAME="pull_request" \
+        RUNNER_TEMP="$work_dir/rt8" GITHUB_ENV="$env8" \
+        SCCACHE_PERSISTENT_MOUNT="$work_dir/no-such-persistent-mount" \
+        SCCACHE_S3_ACCESS_KEY=ak SCCACHE_S3_SECRET_KEY=sk \
+        SCCACHE_S3_ENDPOINT="http://127.0.0.1:${port8}" bash "$script" 2>&1)
+status=$?
+set -e
+kill "$srv8" 2>/dev/null || true
+if [[ $status -eq 0 ]]; then echo "PASS: exits 0 in S3 mode"; else echo "FAIL: S3 mode exit $status"; fail=1; fi
+assert_contains "$out" "shared S3 cache at http://127.0.0.1:${port8}" "reports S3 mode when keys are set and the endpoint is healthy"
+assert_contains "$(cat "$env8")" "SCCACHE_BUCKET=sccache" "S3 mode exports the bucket"
+assert_contains "$(cat "$env8")" "AWS_ACCESS_KEY_ID=ak" "S3 mode exports the access key"
+if grep -q "^SCCACHE_DIR=" "$env8"; then echo "FAIL: S3 mode must not set SCCACHE_DIR"; fail=1; else echo "PASS: S3 mode leaves SCCACHE_DIR unset"; fi
+
+home9="$work_dir/home9"
+mkdir -p "$home9"
+env9="$work_dir/env9"
+set +e
+out=$(env HOME="$home9" GITHUB_REF="refs/heads/feature" GITHUB_EVENT_NAME="pull_request" \
+        RUNNER_TEMP="$work_dir/rt9" GITHUB_ENV="$env9" \
+        SCCACHE_PERSISTENT_MOUNT="$work_dir/no-such-persistent-mount" \
+        SCCACHE_S3_ACCESS_KEY=ak SCCACHE_S3_SECRET_KEY=sk \
+        SCCACHE_S3_ENDPOINT="http://127.0.0.1:1" bash "$script" 2>&1)
+status=$?
+set -e
+if [[ $status -eq 0 ]]; then echo "PASS: exits 0 when S3 is unreachable"; else echo "FAIL: unreachable S3 exit $status"; fail=1; fi
+assert_contains "$out" "unreachable - falling back to local disk cache" "reports the fallback when S3 is unreachable"
+assert_contains "$(cat "$env9")" "SCCACHE_DIR=${home9}/.cache/sccache-scratch" "falls back to the local scratch dir when S3 is unreachable"
+
 if [[ $fail -ne 0 ]]; then
   echo "One or more tests FAILED"
   exit 1

@@ -172,6 +172,10 @@ on:
       dependency_audit_outcome:
         value: ${{ jobs.dependency-audit.outputs.outcome }}
 
+env:
+  SCCACHE_S3_ACCESS_KEY: ${{ secrets.SCCACHE_S3_ACCESS_KEY }}
+  SCCACHE_S3_SECRET_KEY: ${{ secrets.SCCACHE_S3_SECRET_KEY }}
+
 jobs:
   changes:
     name: Detect changes
