@@ -88,11 +88,11 @@ inputs:
 
   enable-rust-cache:
     description: >
-      Forwarded to setup-rust's enable-rust-cache input. Set to 'false' when the calling job
-      already manages its own build cache (e.g. sccache), so the toolchain step does not also
-      restore and save a Swatinem/rust-cache entry.
+      Forwarded to setup-rust's enable-rust-cache input. Defaults to 'false' because cargo fmt
+      compiles nothing, so restoring or saving a Swatinem/rust-cache entry only adds time. Set
+      to 'true' for a caller that wants the toolchain step to also restore/save that cache.
     required: false
-    default: 'true'
+    default: 'false'
 
 outputs:
   outcome:
