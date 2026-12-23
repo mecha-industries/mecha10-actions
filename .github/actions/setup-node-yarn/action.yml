@@ -67,7 +67,7 @@ inputs:
       cache entry ('true') or only read an existing one ('false',
       read-only). Only the push-to-main workflow's `setup` job needs to
       write — every other job, on both PR and main runs, reads that same
-      entry read-only via restore-keys instead of also paying to write a
+      entry read-only by its exact key instead of also paying to write a
       duplicate copy, which just churns/evicts the shared cache. 'false'
       (read-only) by default. String, not boolean — composite action inputs
       are always strings.
@@ -119,8 +119,6 @@ runs:
       with:
         path: ${{ steps.cache-paths.outputs.paths }}
         key: ${{ runner.os }}-node-modules-${{ hashFiles(format('{0}/yarn.lock', inputs.working-directory), (inputs.extra-cache-key-glob-1 != '' && format('{0}/{1}', inputs.working-directory, inputs.extra-cache-key-glob-1)) || '', (inputs.extra-cache-key-glob-2 != '' && format('{0}/{1}', inputs.working-directory, inputs.extra-cache-key-glob-2)) || '') }}
-        restore-keys: |
-          ${{ runner.os }}-node-modules-
 
     - name: Restore node_modules (read-only)
       id: node-modules-restore
@@ -129,8 +127,6 @@ runs:
       with:
         path: ${{ steps.cache-paths.outputs.paths }}
         key: ${{ runner.os }}-node-modules-${{ hashFiles(format('{0}/yarn.lock', inputs.working-directory), (inputs.extra-cache-key-glob-1 != '' && format('{0}/{1}', inputs.working-directory, inputs.extra-cache-key-glob-1)) || '', (inputs.extra-cache-key-glob-2 != '' && format('{0}/{1}', inputs.working-directory, inputs.extra-cache-key-glob-2)) || '') }}
-        restore-keys: |
-          ${{ runner.os }}-node-modules-
 
     - name: Load SSH deploy key for private git dependencies
       if: inputs.ssh-deploy-key != ''
