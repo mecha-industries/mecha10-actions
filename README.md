@@ -350,6 +350,9 @@ Inputs:
 - `install-libudev` (default `'false'`) - install the `libudev-dev` system package before the
   toolchain step.
 - `enable-rust-cache` (default `'true'`) - run `Swatinem/rust-cache` after installing the toolchain.
+- `rust-cache-save-default-branch-only` (default `'true'`) - only save the `Swatinem/rust-cache`
+  entry on runs of the repository's default branch; PRs and other refs restore only. Set `'false'`
+  to save on every run.
 
 This action does **not** check out the repository itself - the caller must run
 `actions/checkout` first; a second checkout here would clobber whatever the caller's earlier
@@ -430,6 +433,8 @@ Inputs:
   that wants that workspace default (mecha10-nodes does) must pass an empty string.
 - `omit-report-on-success` (default `'true'`) - replace a passing run's report output with a
   placeholder instead of the full (empty) output, to stay under GitHub's 1MB job-outputs cap.
+- `enable-rust-cache` (default `'false'`) - forwarded to `setup-rust`; `cargo fmt` compiles
+  nothing, so no `Swatinem/rust-cache` restore/save by default. Pass `'true'` to opt back in.
 
 Outputs:
 - `outcome` - `success` or `failure`, the `cargo fmt` step's own outcome.
