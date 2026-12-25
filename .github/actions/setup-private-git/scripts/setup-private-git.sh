@@ -4,14 +4,14 @@ set -euo pipefail
 MECHA10_URL="https://github.com/mecha-industries/mecha10.git"
 
 usage() {
-  echo "usage: setup-private-git.sh <add|remove> [token]" >&2
+  echo "usage: setup-private-git.sh <add|remove> (token via PRIVATE_GIT_TOKEN env var)" >&2
   exit 2
 }
 
 cmd="${1:-}"
 case "$cmd" in
   add)
-    token="${2:-}"
+    token="${PRIVATE_GIT_TOKEN:-}"
     if [ -z "$token" ]; then
       echo "setup-private-git: refusing to configure git auth with an empty token" >&2
       exit 1

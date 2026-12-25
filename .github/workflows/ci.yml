@@ -100,6 +100,53 @@ jobs:
           chmod +x .github/actions/setup-private-git/scripts/setup-private-git.test.sh
           .github/actions/setup-private-git/scripts/setup-private-git.test.sh
 
+  setup-private-git-smoke:
+    # Exercises the setup-private-git action directly via `uses: ./...`, the same way a
+    # consuming repo (which never has this action's own scripts in its checkout) reaches it -
+    # proves the add/remove round trip works from any caller, not just from this repo's own
+    # script test above.
+    name: setup-private-git action smoke test
+    runs-on: arc-catfood-minimal
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure private mecha10 git dependency access
+        uses: ./.github/actions/setup-private-git
+        with:
+          mode: add
+          token: dummy-smoke-test-token
+
+      - name: Verify the insteadOf rewrite is configured
+        shell: bash
+        run: |
+          set -euo pipefail
+          resolved="$(git ls-remote --get-url 'https://github.com/mecha-industries/mecha10.git')"
+          expected='https://x-access-token:dummy-smoke-test-token@github.com/mecha-industries/mecha10.git'
+          if [[ "$resolved" != "$expected" ]]; then
+            echo "expected resolved URL '$expected', got '$resolved'" >&2
+            exit 1
+          fi
+          echo "setup-private-git add configured the expected insteadOf rewrite"
+
+      - name: Remove private mecha10 git dependency access
+        if: always()
+        uses: ./.github/actions/setup-private-git
+        with:
+          mode: remove
+
+      - name: Verify the insteadOf rewrite was removed
+        shell: bash
+        run: |
+          set -euo pipefail
+          resolved="$(git ls-remote --get-url 'https://github.com/mecha-industries/mecha10.git')"
+          expected='https://github.com/mecha-industries/mecha10.git'
+          if [[ "$resolved" != "$expected" ]]; then
+            echo "expected resolved URL '$expected' after remove, got '$resolved'" >&2
+            exit 1
+          fi
+          echo "setup-private-git remove cleared the insteadOf rewrite"
+
   rust-coverage-smoke-collect-report:
     # Exercises the "collect" + "report" coverage roles end-to-end against a tiny throwaway
     # crate (.github/smoke-fixtures/rust-coverage) - two nextest-sharded collect calls followed

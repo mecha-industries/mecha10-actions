@@ -5,15 +5,21 @@ description: >
   net.git-fetch-with-cli = true can fetch mecha10 crates by git tag from the private
   mecha-industries/mecha10 repo using a PAT. Scoped to that one URL only - it never matches
   mecha10-actions, mecha10-nodes, or any other mecha-industries repo. Masks the token and fails
-  with a clear message if it's empty. A caller must remove the rewrite again with an `if:
-  always()` step at the end of the same job (run
-  .github/actions/setup-private-git/scripts/setup-private-git.sh remove), since the rewrite
-  holds the token in the runner's global git config for the rest of the job.
+  with a clear message if it's empty. A caller must remove the rewrite again with a second step
+  using `with: mode: remove` and `if: always()` at the end of the same job, since the rewrite
+  holds the token in the runner's global git config for the rest of the job. This action's own
+  script runs from the action's own checkout (github.action_path), not the caller's, so the
+  remove step works from any caller repo - it does not need the script to exist in the caller's
+  own checkout.
 
 inputs:
+  mode:
+    description: "'add' configures the rewrite (requires token); 'remove' unsets it. Any other value fails."
+    required: false
+    default: add
   token:
-    description: PAT with read access to mecha-industries/mecha10 (e.g. the org-wide GH_PAT secret).
-    required: true
+    description: PAT with read access to mecha-industries/mecha10 (e.g. the org-wide GH_PAT secret). Required when mode is add.
+    required: false
 
 runs:
   using: composite
@@ -24,4 +30,4 @@ runs:
       run: |
         set -euo pipefail
         chmod +x "${{ github.action_path }}/scripts/setup-private-git.sh"
-        "${{ github.action_path }}/scripts/setup-private-git.sh" add "$PRIVATE_GIT_TOKEN"
+        "${{ github.action_path }}/scripts/setup-private-git.sh" "${{ inputs.mode }}"

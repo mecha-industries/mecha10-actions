@@ -40,7 +40,7 @@ repo_dir="$work_dir/repo"
 mkdir -p "$repo_dir"
 (cd "$repo_dir" && git init -q)
 
-"$script" add "test-token-value" > "$work_dir/add.log" 2>&1
+PRIVATE_GIT_TOKEN="test-token-value" "$script" add > "$work_dir/add.log" 2>&1
 assert_status "$?" 0 "add with a non-empty token succeeds"
 
 if grep -v '^::add-mask::' "$work_dir/add.log" | grep -q "test-token-value"; then
@@ -67,7 +67,7 @@ assert_eq "$(resolved_url 'https://github.com/mecha-industries/mecha10-lookalike
   "mecha10-lookalike.git (same prefix, different repo) is not rewritten"
 
 set +e
-"$script" add "" > "$work_dir/empty-token.log" 2>&1
+PRIVATE_GIT_TOKEN="" "$script" add > "$work_dir/empty-token.log" 2>&1
 status=$?
 set -e
 assert_status "$status" 1 "add with an empty token fails"
@@ -77,6 +77,12 @@ if ! grep -qi "empty token" "$work_dir/empty-token.log"; then
 else
   echo "PASS: empty-token failure printed a clear message"
 fi
+
+set +e
+PRIVATE_GIT_TOKEN="test-token-value" "$script" bogus-mode > "$work_dir/bogus-mode.log" 2>&1
+status=$?
+set -e
+assert_status "$status" 2 "an unknown mode fails"
 
 "$script" remove > "$work_dir/remove.log" 2>&1
 assert_status "$?" 0 "remove succeeds"
