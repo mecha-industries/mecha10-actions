@@ -144,14 +144,7 @@ runs:
     - name: Reproduce required dtolnay/rust-toolchain side effects (preinstalled path)
       if: inputs.use-preinstalled == 'true' && steps.preinstalled-check.outputs.decision == 'preinstalled'
       shell: bash
-      run: |
-        set -o pipefail
-        rustup default stable --force-non-host >/dev/null 2>&1 || true
-        if [ -z "${CARGO_INCREMENTAL+set}" ]; then
-          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
-        fi
-        cargo_home="${CARGO_HOME:-$HOME/.cargo}"
-        echo "$cargo_home/bin" >> "$GITHUB_PATH"
+      run: bash "${{ github.action_path }}/scripts/reproduce-preinstalled-side-effects.sh"
 
     - name: Report which Rust setup path was used
       if: always()
