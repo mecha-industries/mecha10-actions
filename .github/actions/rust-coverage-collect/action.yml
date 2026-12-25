@@ -87,10 +87,15 @@ runs:
           exit 1
         fi
 
+    - name: Resolve cargo home
+      id: cargo-home
+      shell: bash
+      run: echo "path=${CARGO_HOME:-$HOME/.cargo}" >> "$GITHUB_OUTPUT"
+
     - name: Cache cargo-llvm-cov binary
       uses: actions/cache@v4
       with:
-        path: ~/.cargo/bin/cargo-llvm-cov
+        path: ${{ steps.cargo-home.outputs.path }}/bin/cargo-llvm-cov
         key: ${{ runner.os }}-cargo-llvm-cov-0.9.1
 
     - name: Install cargo-llvm-cov
@@ -102,8 +107,8 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: |
-          ~/.cargo/registry
-          ~/.cargo/git
+          ${{ steps.cargo-home.outputs.path }}/registry
+          ${{ steps.cargo-home.outputs.path }}/git
           ${{ inputs.working-directory }}/target
         key: ${{ runner.os }}-cargo-coverage-collect-${{ hashFiles('**/Cargo.lock') }}
         restore-keys: |
@@ -114,8 +119,8 @@ runs:
       uses: actions/cache@v4
       with:
         path: |
-          ~/.cargo/registry
-          ~/.cargo/git
+          ${{ steps.cargo-home.outputs.path }}/registry
+          ${{ steps.cargo-home.outputs.path }}/git
           ${{ inputs.working-directory }}/target
         key: ${{ runner.os }}-cargo-coverage-collect-${{ hashFiles('**/Cargo.lock') }}
         restore-keys: |

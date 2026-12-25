@@ -186,7 +186,7 @@ jobs:
   changes:
     name: Detect changes
     if: inputs.enable_changes
-    runs-on: ${{ inputs.runs-on-minimal }}
+    runs-on: ${{ inputs.single-job && inputs.runs-on-rust || inputs.runs-on-minimal }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -211,6 +211,8 @@ jobs:
 
       - name: Install stable Rust toolchain
         uses: mecha-industries/mecha10-actions/.github/actions/setup-rust@main
+        with:
+          enable-rust-cache: false
 
       - name: Compute affected Rust crates
         id: affected
@@ -348,12 +350,16 @@ jobs:
           enable-rust-cache: false
           fast-linker: ${{ inputs.fast-linker }}
 
+      - name: Resolve cargo home
+        id: cargo-home
+        run: echo "path=${CARGO_HOME:-$HOME/.cargo}" >> "$GITHUB_OUTPUT"
+
       - name: Cache cargo registry/git
         uses: actions/cache@v6
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
+            ${{ steps.cargo-home.outputs.path }}/registry
+            ${{ steps.cargo-home.outputs.path }}/git
           key: ${{ runner.os }}-cargo-ci-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-ci-
@@ -431,12 +437,16 @@ jobs:
           enable-rust-cache: false
           fast-linker: ${{ inputs.fast-linker }}
 
+      - name: Resolve cargo home
+        id: cargo-home
+        run: echo "path=${CARGO_HOME:-$HOME/.cargo}" >> "$GITHUB_OUTPUT"
+
       - name: Cache cargo registry/git
         uses: actions/cache@v6
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
+            ${{ steps.cargo-home.outputs.path }}/registry
+            ${{ steps.cargo-home.outputs.path }}/git
           key: ${{ runner.os }}-cargo-ci-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-cargo-ci-
@@ -639,11 +649,18 @@ jobs:
 
       - name: Install stable Rust toolchain
         uses: mecha-industries/mecha10-actions/.github/actions/setup-rust@main
+        with:
+          enable-rust-cache: false
+
+      - name: Resolve cargo home
+        id: cargo-home
+        shell: bash
+        run: echo "path=${CARGO_HOME:-$HOME/.cargo}" >> "$GITHUB_OUTPUT"
 
       - name: Cache cargo-machete binary
         uses: actions/cache@v6
         with:
-          path: ~/.cargo/bin/cargo-machete
+          path: ${{ steps.cargo-home.outputs.path }}/bin/cargo-machete
           key: ${{ runner.os }}-cargo-machete-${{ inputs.cargo-machete-version }}
 
       - name: Install cargo-machete
@@ -719,11 +736,15 @@ jobs:
             echo "has_diff=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Resolve cargo home
+        id: cargo-home
+        run: echo "path=${CARGO_HOME:-$HOME/.cargo}" >> "$GITHUB_OUTPUT"
+
       - name: Cache cargo-mutants binary
         if: steps.diff.outputs.has_diff == 'true'
         uses: actions/cache@v6
         with:
-          path: ~/.cargo/bin/cargo-mutants
+          path: ${{ steps.cargo-home.outputs.path }}/bin/cargo-mutants
           key: ${{ runner.os }}-cargo-mutants-${{ inputs.cargo-mutants-version }}
 
       - name: Install cargo-mutants

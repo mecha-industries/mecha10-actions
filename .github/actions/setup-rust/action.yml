@@ -1,13 +1,16 @@
 name: Setup Rust
 description: >
-  Installs a stable Rust toolchain (dtolnay/rust-toolchain) with optional components, optionally
-  installs the libudev-dev system dependency some crates need to build, and optionally caches the
-  toolchain and dependency build artifacts with Swatinem/rust-cache. Hoisted from
-  mecha-industries/mecha10's local .github/actions/setup-rust action to replace the dtolnay/
-  rust-toolchain call sites hand-rolled across mecha-industries repos' pr.yml files. Like this
-  repo's trivy-scan action, this action does NOT run actions/checkout itself - it runs mid-job
-  after the calling job has already checked out the repository, and a second checkout here would
-  clobber whatever the caller's earlier steps already produced in the workspace.
+  Installs a stable Rust toolchain with optional components, optionally installs the
+  libudev-dev system dependency some crates need to build, and optionally caches the toolchain
+  and dependency build artifacts with Swatinem/rust-cache. By default (use-preinstalled: true)
+  it first checks whether the runner image already has a rustup-managed stable toolchain with
+  every requested component/target installed, and only falls back to dtolnay/rust-toolchain
+  when something is missing or the check errors. Hoisted from mecha-industries/mecha10's local
+  .github/actions/setup-rust action to replace the dtolnay/rust-toolchain call sites hand-rolled
+  across mecha-industries repos' pr.yml files. Like this repo's trivy-scan action, this action
+  does NOT run actions/checkout itself - it runs mid-job after the calling job has already
+  checked out the repository, and a second checkout here would clobber whatever the caller's
+  earlier steps already produced in the workspace.
 
 inputs:
   components:
@@ -60,6 +63,19 @@ inputs:
       on any other architecture. Leave false for jobs that don't link, or don't need a faster one.
     required: false
     default: 'false'
+  use-preinstalled:
+    description: >
+      When 'true' (the default), check whether the runner image already has a rustup-managed
+      stable toolchain with every requested component/target installed (true on the arc-rust
+      and arc-mecha10 self-hosted images, which ship stable + rustfmt/clippy/llvm-tools + the
+      musl target, rebuilt daily) and skip dtolnay/rust-toolchain entirely when so - that step
+      otherwise spends 30-60s removing and redownloading a toolchain the image already has
+      whenever the image's Rust is older than the newest stable. Any missing piece, or any
+      error while checking, falls through to dtolnay/rust-toolchain exactly as before; this
+      never fails the job on its own. Set to 'false' to always use dtolnay/rust-toolchain, the
+      previous behavior.
+    required: false
+    default: 'true'
 
 runs:
   using: composite
@@ -108,11 +124,45 @@ runs:
         echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang" >> "$GITHUB_ENV"
         echo "RUSTFLAGS=${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
 
+    - name: Check for a usable preinstalled toolchain
+      id: preinstalled-check
+      if: inputs.use-preinstalled == 'true'
+      shell: bash
+      continue-on-error: true
+      env:
+        COMPONENTS: ${{ inputs.components }}
+        TARGETS: ${{ inputs.targets }}
+      run: bash "${{ github.action_path }}/scripts/check-preinstalled-toolchain.sh"
+
     - name: Install Rust
+      if: inputs.use-preinstalled != 'true' || steps.preinstalled-check.outputs.decision != 'preinstalled'
       uses: dtolnay/rust-toolchain@stable
       with:
         components: ${{ inputs.components }}
         targets: ${{ inputs.targets }}
+
+    - name: Reproduce required dtolnay/rust-toolchain side effects (preinstalled path)
+      if: inputs.use-preinstalled == 'true' && steps.preinstalled-check.outputs.decision == 'preinstalled'
+      shell: bash
+      run: |
+        set -o pipefail
+        rustup default stable --force-non-host >/dev/null 2>&1 || true
+        if [ -z "${CARGO_INCREMENTAL+set}" ]; then
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+        fi
+        cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+        echo "$cargo_home/bin" >> "$GITHUB_PATH"
+
+    - name: Report which Rust setup path was used
+      if: always()
+      shell: bash
+      run: |
+        rustc_version="$(rustc --version 2>/dev/null || echo unknown)"
+        if [ "${{ inputs.use-preinstalled }}" = "true" ] && [ "${{ steps.preinstalled-check.outputs.decision }}" = "preinstalled" ]; then
+          echo "setup-rust: used the preinstalled stable toolchain ($rustc_version)"
+        else
+          echo "setup-rust: installed the stable toolchain via dtolnay/rust-toolchain ($rustc_version)"
+        fi
 
     - name: Cache Rust dependencies
       if: inputs.enable-rust-cache == 'true'
