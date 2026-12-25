@@ -43,6 +43,12 @@ jobs:
     runs-on: arc-catfood-minimal
     steps:
       - uses: actions/checkout@v7
+      - name: Run setup-rust preinstalled-toolchain-check script tests
+        shell: bash
+        run: |
+          set -o pipefail
+          chmod +x .github/actions/setup-rust/scripts/check-preinstalled-toolchain.test.sh
+          .github/actions/setup-rust/scripts/check-preinstalled-toolchain.test.sh
       - name: Run notify-slack script tests
         shell: bash
         run: |
