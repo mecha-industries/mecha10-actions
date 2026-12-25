@@ -766,6 +766,15 @@ hoist — they stay in each repo's own caller `pr.yml`.
 — see the "Required-check naming" warning above; the same risk applies here; verified per repo
 below.
 
+Set `private-mecha10-git-deps: true` (default `false`, opt-in) to let the Rust-toolchain jobs
+(`fmt`, `clippy`, `test`, `rust-checks`, `doctest`, `coverage`, `dependency-audit`,
+`cargo-machete`, `cargo-mutants`) fetch cargo git dependencies from the private
+`mecha-industries/mecha10` repo. Each of those jobs adds a `setup-private-git` step right after
+checkout (`mode: add`, using the org secret `GH_PAT` — the caller must pass `secrets: inherit`)
+and a matching `mode: remove` step (`if: always()`) right after that job's last cargo step, so the
+token never lingers in the runner's git config beyond the job that needed it. Leaving the input
+unset/`false` skips both steps in every job.
+
 Set `single-job: true` to run the enabled `fmt`, `clippy` and `test` checks as steps of one
 `fmt + clippy + test` job (one pod, one checkout, one toolchain, one sccache and target dir) instead
 of three jobs. All three still run when an earlier one fails, and the job fails if any failed. The
