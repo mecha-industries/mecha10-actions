@@ -51,6 +51,17 @@ on:
         required: false
         default: false
 
+      private-mecha10-git-deps:
+        description: >-
+          Opt-in: before any cargo command, configure a git CLI insteadOf rewrite (scoped to
+          exactly https://github.com/mecha-industries/mecha10.git) so cargo can fetch mecha10
+          crates by git tag from the private mecha-industries/mecha10 repo using the org-wide
+          GH_PAT secret (passed via secrets: inherit). The rewrite is removed again at the end
+          of every job that adds it. Default false is a complete no-op - no job gains a step.
+        type: boolean
+        required: false
+        default: false
+
       single-job:
         description: Run the enabled fmt, clippy and test checks as steps of one job (one pod) sharing the checkout, toolchain, target dir and sccache, instead of one job per check. Every check still runs even when an earlier one fails, and the job fails if any enabled check failed. Default false keeps the separate fmt, clippy and test jobs.
         type: boolean
@@ -268,6 +279,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Configure private mecha10 git dependency access
+        if: inputs.private-mecha10-git-deps
+        uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+        with:
+          token: ${{ secrets.GH_PAT }}
+
       - name: Install libudev-dev
         if: inputs.install-libudev
         shell: bash
@@ -281,6 +298,13 @@ jobs:
           affected-crates: ${{ needs.changes.outputs.affected-crates }}
           working-directory: ${{ inputs.working-directory }}
           cargo-profile-dev-debug: ''
+
+      - name: Remove private mecha10 git dependency access
+        if: always() && inputs.private-mecha10-git-deps
+        shell: bash
+        run: |
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.sh remove
 
       - if: steps.fmt.outputs.outcome == 'failure'
         shell: bash
@@ -296,6 +320,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+
+      - name: Configure private mecha10 git dependency access
+        if: inputs.private-mecha10-git-deps
+        uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+        with:
+          token: ${{ secrets.GH_PAT }}
 
       - name: Install libudev-dev
         if: inputs.install-libudev
@@ -315,6 +345,13 @@ jobs:
           affected-crates: ${{ needs.changes.outputs.affected-crates }}
           working-directory: ${{ inputs.working-directory }}
           cargo-profile-dev-debug: ''
+
+      - name: Remove private mecha10 git dependency access
+        if: always() && inputs.private-mecha10-git-deps
+        shell: bash
+        run: |
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.sh remove
 
       - if: steps.clippy.outputs.outcome == 'failure'
         shell: bash
@@ -339,6 +376,12 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Configure private mecha10 git dependency access
+        if: inputs.private-mecha10-git-deps
+        uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+        with:
+          token: ${{ secrets.GH_PAT }}
 
       - name: Install libudev-dev
         if: inputs.install-libudev
@@ -405,6 +448,13 @@ jobs:
           cargo-fallback-script: ${{ inputs.cargo-fallback-script }}
           args: ${{ steps.scope.outputs.args }}
 
+      - name: Remove private mecha10 git dependency access
+        if: always() && inputs.private-mecha10-git-deps
+        shell: bash
+        run: |
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.sh remove
+
   rust-checks:
     name: fmt + clippy + test
     if: ${{ !cancelled() && inputs.single-job && (inputs.enable_fmt || inputs.enable_clippy || inputs.enable_test) && (needs.changes.result == 'success' || needs.changes.result == 'skipped') }}
@@ -425,6 +475,12 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Configure private mecha10 git dependency access
+        if: inputs.private-mecha10-git-deps
+        uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+        with:
+          token: ${{ secrets.GH_PAT }}
 
       - name: Install libudev-dev
         if: inputs.install-libudev
@@ -517,6 +573,13 @@ jobs:
           cargo-fallback-script: ${{ inputs.cargo-fallback-script }}
           args: ${{ steps.scope.outputs.args }}
 
+      - name: Remove private mecha10 git dependency access
+        if: always() && inputs.private-mecha10-git-deps
+        shell: bash
+        run: |
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.sh remove
+
       - name: Fail if any check failed
         if: ${{ !cancelled() }}
         env:
@@ -554,6 +617,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Configure private mecha10 git dependency access
+        if: inputs.private-mecha10-git-deps
+        uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+        with:
+          token: ${{ secrets.GH_PAT }}
+
       - name: Install libudev-dev
         if: inputs.install-libudev
         run: sudo apt-get update && sudo apt-get install -y libudev-dev
@@ -573,6 +642,13 @@ jobs:
             test
             --doc
 
+      - name: Remove private mecha10 git dependency access
+        if: always() && inputs.private-mecha10-git-deps
+        shell: bash
+        run: |
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.sh remove
+
   coverage:
     # Advisory only - never return this as part of a required check; it is always
     # continue-on-error so a coverage dip never fails the job or the PR.
@@ -585,6 +661,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+
+      - name: Configure private mecha10 git dependency access
+        if: inputs.private-mecha10-git-deps
+        uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+        with:
+          token: ${{ secrets.GH_PAT }}
 
       - name: Rust coverage (cargo-llvm-cov)
         continue-on-error: true
@@ -602,6 +684,13 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           file: lcov.info
+
+      - name: Remove private mecha10 git dependency access
+        if: always() && inputs.private-mecha10-git-deps
+        shell: bash
+        run: |
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.sh remove
 
   dependency-audit:
     # Advisory only - never gates. cargo audit statically checks Cargo.lock, so no test binary
@@ -622,6 +711,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Configure private mecha10 git dependency access
+        if: inputs.private-mecha10-git-deps
+        uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+        with:
+          token: ${{ secrets.GH_PAT }}
+
       - id: scan
         continue-on-error: true
         uses: mecha-industries/mecha10-actions/.github/actions/run-cargo-with-sccache-fallback@main
@@ -630,6 +725,13 @@ jobs:
           cargo-fallback-script: ${{ inputs.cargo-fallback-script }}
           args: |
             audit
+
+      - name: Remove private mecha10 git dependency access
+        if: always() && inputs.private-mecha10-git-deps
+        shell: bash
+        run: |
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.sh remove
 
   cargo-machete:
     # Advisory only - unused-dependency scan, never gates; posts its own sticky PR comment.
@@ -646,6 +748,12 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Configure private mecha10 git dependency access
+        if: inputs.private-mecha10-git-deps
+        uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+        with:
+          token: ${{ secrets.GH_PAT }}
 
       - name: Install stable Rust toolchain
         uses: mecha-industries/mecha10-actions/.github/actions/setup-rust@main
@@ -672,6 +780,13 @@ jobs:
         run: |
           set -o pipefail
           cargo machete --with-metadata 2>&1 | tee cargo-machete-report.txt
+
+      - name: Remove private mecha10 git dependency access
+        if: always() && inputs.private-mecha10-git-deps
+        shell: bash
+        run: |
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.sh remove
 
       - name: Build PR comment body
         if: always() && github.event_name == 'pull_request'
@@ -717,6 +832,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Configure private mecha10 git dependency access
+        if: inputs.private-mecha10-git-deps
+        uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+        with:
+          token: ${{ secrets.GH_PAT }}
+
       - name: Install stable Rust toolchain
         uses: mecha-industries/mecha10-actions/.github/actions/setup-rust@main
 
@@ -756,6 +877,13 @@ jobs:
         if: steps.diff.outputs.has_diff == 'true'
         continue-on-error: true
         run: cargo mutants --in-diff pr.diff --no-shuffle
+
+      - name: Remove private mecha10 git dependency access
+        if: always() && inputs.private-mecha10-git-deps
+        shell: bash
+        run: |
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.sh remove
 
       - name: Upload cargo-mutants report
         if: always() && steps.diff.outputs.has_diff == 'true'

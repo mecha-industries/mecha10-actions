@@ -734,6 +734,19 @@ hoist — they stay in each repo's own caller `pr.yml`.
 — see the "Required-check naming" warning above; the same risk applies here; verified per repo
 below.
 
+Set `private-mecha10-git-deps: true` when a caller's `.cargo/config.toml` sets
+`net.git-fetch-with-cli = true` and needs to fetch git-tag dependencies from the private
+`mecha-industries/mecha10` repo (e.g. `mecha10-nodes`). Every job that runs a cargo command
+(`fmt`, `clippy`, `test`/`rust-checks`, `doctest`, `coverage`, `dependency-audit`,
+`cargo-machete`, `cargo-mutants`) adds a step right after checkout that calls the
+`setup-private-git` composite action with the org-wide `GH_PAT` secret (via `secrets: inherit`),
+configuring a git CLI `insteadOf` rewrite scoped to exactly
+`https://github.com/mecha-industries/mecha10.git` - it never matches `mecha10-actions`,
+`mecha10-nodes`, or any other repo - and an `if: always()` step at the end of the same job
+removes the rewrite again, since it holds the token in the runner's global git config. Default
+`false` is a complete no-op: no job gains either step. `mecha10-nodes`' `release.yml` uses the
+`setup-private-git` action directly, outside this reusable workflow.
+
 Set `single-job: true` to run the enabled `fmt`, `clippy` and `test` checks as steps of one
 `fmt + clippy + test` job (one pod, one checkout, one toolchain, one sccache and target dir) instead
 of three jobs. All three still run when an earlier one fails, and the job fails if any failed. The

@@ -1,0 +1,27 @@
+name: Setup private git (mecha10)
+description: >
+  Adds a git CLI insteadOf rewrite scoped to exactly
+  https://github.com/mecha-industries/mecha10.git, so a job whose .cargo/config.toml sets
+  net.git-fetch-with-cli = true can fetch mecha10 crates by git tag from the private
+  mecha-industries/mecha10 repo using a PAT. Scoped to that one URL only - it never matches
+  mecha10-actions, mecha10-nodes, or any other mecha-industries repo. Masks the token and fails
+  with a clear message if it's empty. A caller must remove the rewrite again with an `if:
+  always()` step at the end of the same job (run
+  .github/actions/setup-private-git/scripts/setup-private-git.sh remove), since the rewrite
+  holds the token in the runner's global git config for the rest of the job.
+
+inputs:
+  token:
+    description: PAT with read access to mecha-industries/mecha10 (e.g. the org-wide GH_PAT secret).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PRIVATE_GIT_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        chmod +x "${{ github.action_path }}/scripts/setup-private-git.sh"
+        "${{ github.action_path }}/scripts/setup-private-git.sh" add "$PRIVATE_GIT_TOKEN"

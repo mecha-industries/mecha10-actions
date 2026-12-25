@@ -93,6 +93,12 @@ jobs:
           set -o pipefail
           chmod +x .github/actions/drain-changelog/scripts/drain-changelog.test.sh
           .github/actions/drain-changelog/scripts/drain-changelog.test.sh
+      - name: Run setup-private-git script tests
+        shell: bash
+        run: |
+          set -o pipefail
+          chmod +x .github/actions/setup-private-git/scripts/setup-private-git.test.sh
+          .github/actions/setup-private-git/scripts/setup-private-git.test.sh
 
   rust-coverage-smoke-collect-report:
     # Exercises the "collect" + "report" coverage roles end-to-end against a tiny throwaway
