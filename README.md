@@ -43,6 +43,7 @@ version bump lands once, not once per repo.
 | `.github/actions/rust-clippy/` | Runs `cargo clippy --workspace -- -D warnings` (or a crate subset, optionally via the caller's own sccache-fallback script), always with `continue-on-error`, and exposes `outcome`/`report` outputs — expects the caller to have already checked out the repo. |
 | `.github/actions/scan-with-report/` | Runs a yarn report-producing scan script (design-system, dead-code, etc.), posts/updates a sticky PR comment via `danger-js`, and exposes `outcome`/`report`/`groups` outputs. |
 | `.github/actions/setup-node-yarn/` | Checks out the repo, enables Corepack, sets up Node from `package.json`, and restores the Yarn + `node_modules` caches keyed on `yarn.lock`. |
+| `.github/actions/setup-private-git/` | Adds (or removes) a git CLI `insteadOf` rewrite scoped to exactly `https://github.com/mecha-industries/mecha10.git`, so a job whose `.cargo/config.toml` sets `net.git-fetch-with-cli = true` can fetch mecha10 crates by git tag from the private `mecha-industries/mecha10` repo using a PAT. `mode: remove` works from any caller's checkout since the script it runs is this action's own, not the caller's. |
 | `.github/actions/setup-python-uv/` | Installs Python and `uv` (with `astral-sh/setup-uv` caching) — expects the caller to have already checked out the repo. |
 | `.github/actions/setup-rust/` | Installs a stable Rust toolchain via `dtolnay/rust-toolchain`, optionally installs `libudev-dev`, and optionally runs `Swatinem/rust-cache` — expects the caller to have already checked out the repo. |
 | `.github/actions/web-changes/` | Checks out the repo and runs `dorny/paths-filter` to expose a fixed set of web/Next.js path-change outputs (`react_ui`, `web_source`, `web_deps`, `image`, `any`, etc.). |
@@ -333,6 +334,37 @@ This action calls the sibling `setup-node-yarn` action **internally, via its ful
 path** (`mecha-industries/mecha10-actions/.github/actions/setup-node-yarn@main`) - a consumer
 gets the shared `setup-node-yarn`, not a local copy, and inherits its checkout + Yarn/
 `node_modules` caching. Don't add a separate checkout step before this action.
+
+### setup-private-git
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+
+  - uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+    with:
+      mode: add   # default; token is required for this mode
+      token: ${{ secrets.GH_PAT }}
+
+  # ... cargo commands that fetch mecha10 by git tag ...
+
+  - if: always()
+    uses: mecha-industries/mecha10-actions/.github/actions/setup-private-git@main
+    with:
+      mode: remove
+```
+
+Inputs:
+- `mode` (default `add`) - `add` configures the rewrite (`token` is then required); `remove`
+  unsets it; any other value fails.
+- `token` (default `''`) - PAT with read access to `mecha-industries/mecha10`, required when
+  `mode` is `add`; passed to the script via the `PRIVATE_GIT_TOKEN` environment variable, never
+  as a CLI argument, so it never shows up in the process list.
+
+The `remove` step must still run even when an earlier step in the job fails (`if: always()`),
+since the rewrite holds the token in the runner's global git config for the rest of the job.
+It works from any caller's checkout - the script it runs lives in this action's own checkout
+(`github.action_path`), not the caller's.
 
 ### setup-rust
 
