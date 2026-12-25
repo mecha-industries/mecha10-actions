@@ -49,6 +49,12 @@ jobs:
           set -o pipefail
           chmod +x .github/actions/setup-rust/scripts/check-preinstalled-toolchain.test.sh
           .github/actions/setup-rust/scripts/check-preinstalled-toolchain.test.sh
+      - name: Run setup-rust reproduce-preinstalled-side-effects script tests
+        shell: bash
+        run: |
+          set -o pipefail
+          chmod +x .github/actions/setup-rust/scripts/reproduce-preinstalled-side-effects.test.sh
+          .github/actions/setup-rust/scripts/reproduce-preinstalled-side-effects.test.sh
       - name: Run notify-slack script tests
         shell: bash
         run: |
