@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Decides whether the runner's image already has a usable rustup-managed stable toolchain with
-# every requested component and target, so setup-rust/action.yml can skip dtolnay/rust-toolchain
-# entirely on the arc-rust/arc-mecha10 images (which ship stable + rustfmt/clippy/llvm-tools +
-# the musl target as part of the image build, rebuilt daily). Never fails: any missing piece or
-# any error while checking falls through to "dtolnay", the same toolchain-install path taken
-# today. Reads COMPONENTS/TARGETS (comma and/or whitespace separated, may be empty) from the
-# environment and writes "decision=preinstalled" or "decision=dtolnay" to $GITHUB_OUTPUT (when
-# set), plus a one-line human-readable reason to stdout.
 set -uo pipefail
 
 COMPONENTS="${COMPONENTS:-}"
@@ -32,7 +24,7 @@ if [ $rc -ne 0 ]; then
   exit 0
 fi
 
-default_line=$(grep -E '\(default\)' <<<"$toolchain_list" || true)
+default_line=$(grep -E '\((active, )?default\)' <<<"$toolchain_list" || true)
 if [ -z "$default_line" ]; then
   decide dtolnay "no default rustup toolchain is set"
   exit 0
