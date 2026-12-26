@@ -233,6 +233,60 @@ jobs:
           test -s .github/smoke-fixtures/rust-coverage/coverage-report.txt
           echo "run smoke test produced a non-empty lcov.info and coverage-report.txt"
 
+  cargo-registry-cache-smoke:
+    # Exercises mode 'seed' followed by mode 'restore' against the same key, directly via
+    # `uses: ./...` the way a consumer workflow reaches it - proves the exact-key lookup, the
+    # cargo fetch --locked + save round trip, and the later restore-only read actually agree on
+    # one cache entry, not just that each step's YAML is well-formed. Uses the throwaway
+    # rust-coverage fixture crate (zero dependencies) purely as a source of a real Cargo.lock for
+    # cargo fetch --locked to operate against - no crates are actually downloaded.
+    name: cargo-registry-cache action smoke test
+    runs-on: arc-catfood-rust
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Generate a Cargo.lock for the fixture crate
+        shell: bash
+        working-directory: .github/smoke-fixtures/rust-coverage
+        run: cargo generate-lockfile
+
+      - name: Seed the cargo registry cache
+        id: seed
+        uses: ./.github/actions/cargo-registry-cache
+        with:
+          mode: seed
+          working-directory: .github/smoke-fixtures/rust-coverage
+
+      - name: Verify the seed run started from a miss
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.seed.outputs.cache-hit }}" == "true" ]]; then
+            echo "expected a cache miss on first seed, got cache-hit=true" >&2
+            exit 1
+          fi
+          echo "seed started from a miss as expected"
+
+      - name: Restore the cargo registry cache
+        id: restore
+        uses: ./.github/actions/cargo-registry-cache
+        with:
+          mode: restore
+
+      - name: Verify the restore hit the entry the seed step just saved
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.restore.outputs.cache-hit }}" != "true" ]]; then
+            echo "expected restore to hit the key the seed step saved, got cache-hit=${{ steps.restore.outputs.cache-hit }}" >&2
+            exit 1
+          fi
+          echo "restore hit the key the seed step saved"
+
   setup-sccache-cache-mode-smoke:
     # Exercises the new setup-sccache-cache-mode action directly (not from inside
     # rust-coverage-run/collect/report) - the whole point of this action is to let a plain

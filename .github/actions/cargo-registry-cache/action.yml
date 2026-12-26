@@ -1,0 +1,119 @@
+name: Cargo registry cache
+description: >
+  Shared cargo registry/git cache with two modes so every rust-pr.yml PR run can share one
+  cache entry instead of each PR saving (and 10 GB-quota-busting) its own copy.
+
+  GitHub scopes a cache entry to the ref that saved it plus the default branch - a PR branch can
+  only ever read an entry saved on main or on that same PR branch, never one saved by a sibling
+  PR. rust-pr.yml previously ran `actions/cache@v6` (restore-or-save) on every PR, so every PR
+  saved its own entry under refs/pull/N/merge, nothing ever saved one on main, and every new PR
+  logged a cache miss and re-downloaded the full crates.io registry. `mode: restore` fixes the PR
+  side: read-only, so a PR never pays the 17-21s save cost or adds to the quota. `mode: seed` is
+  for a push-to-main job (added separately, in the mecha10-nodes repo) to populate the one entry
+  PRs actually reuse.
+
+  Both modes resolve the exact same cache path list and key once, in the "Resolve cargo registry
+  cache paths/key" step below, so a path or key change here can't drift between the two modes -
+  GitHub hashes the path list into cache compatibility too, not just the key.
+
+  Only registry/index, registry/cache, and git/db are cached - NOT registry/src or git/checkouts,
+  which cargo re-extracts from registry/cache and git/db on demand and which roughly double the
+  archive size for no cache-hit benefit.
+
+inputs:
+  mode:
+    description: >
+      'restore' (read-only, for every PR job) or 'seed' (lookup-only on the exact key; on a
+      miss, restores the latest prefix match, runs `cargo fetch --locked`, then saves under the
+      exact key - for a push-to-main job only).
+    required: true
+  working-directory:
+    description: Directory (relative to the caller's checkout root) to run `cargo fetch` in, used only by mode 'seed'.
+    required: false
+    default: '.'
+
+outputs:
+  cache-hit:
+    description: >
+      'true' if the exact key was already cached - for mode 'seed' this is the exact-key lookup
+      result from before any fetch/save, so it's 'false' on the run that populates the cache.
+      Exposed mainly for the smoke test in ci.yml, which checks a seed-then-restore round trip.
+    value: ${{ steps.restore.outputs.cache-hit || steps.lookup.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate mode
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "${{ inputs.mode }}" in
+          restore|seed) ;;
+          *)
+            echo "::error::cargo-registry-cache: invalid mode '${{ inputs.mode }}' - expected 'restore' or 'seed'" >&2
+            exit 1
+            ;;
+        esac
+
+    - name: Resolve cargo home
+      id: cargo-home
+      shell: bash
+      run: echo "path=${CARGO_HOME:-$HOME/.cargo}" >> "$GITHUB_OUTPUT"
+
+    - name: Resolve cargo registry cache paths/key
+      id: vars
+      shell: bash
+      env:
+        CARGO_HOME_PATH: ${{ steps.cargo-home.outputs.path }}
+      run: |
+        set -euo pipefail
+        {
+          echo "path<<CACHE_PATH_EOF"
+          echo "${CARGO_HOME_PATH}/registry/index"
+          echo "${CARGO_HOME_PATH}/registry/cache"
+          echo "${CARGO_HOME_PATH}/git/db"
+          echo "CACHE_PATH_EOF"
+        } >> "$GITHUB_OUTPUT"
+        echo "key=cargo-registry-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}" >> "$GITHUB_OUTPUT"
+        echo "restore-key=cargo-registry-v1-${{ runner.os }}-" >> "$GITHUB_OUTPUT"
+
+    - name: Restore cargo registry cache (read-only)
+      if: inputs.mode == 'restore'
+      id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.vars.outputs.path }}
+        key: ${{ steps.vars.outputs.key }}
+        restore-keys: |
+          ${{ steps.vars.outputs.restore-key }}
+
+    - name: Look up cargo registry cache (seed, exact key only)
+      if: inputs.mode == 'seed'
+      id: lookup
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.vars.outputs.path }}
+        key: ${{ steps.vars.outputs.key }}
+        lookup-only: true
+
+    - name: Restore latest cargo registry cache prefix match (seed, on miss)
+      if: inputs.mode == 'seed' && steps.lookup.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.vars.outputs.path }}
+        key: ${{ steps.vars.outputs.key }}
+        restore-keys: |
+          ${{ steps.vars.outputs.restore-key }}
+
+    - name: cargo fetch --locked (seed, on miss)
+      if: inputs.mode == 'seed' && steps.lookup.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: cargo fetch --locked
+
+    - name: Save cargo registry cache (seed, on miss)
+      if: inputs.mode == 'seed' && steps.lookup.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.vars.outputs.path }}
+        key: ${{ steps.vars.outputs.key }}

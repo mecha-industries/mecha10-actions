@@ -30,6 +30,7 @@ version bump lands once, not once per repo.
 | Path | Purpose |
 |------|---------|
 | `.github/actions/actionlint/` | Runs `rhysd/actionlint` against the checked-out repo's workflow YAML and exposes `outcome`/`report` outputs — never fails the job itself. |
+| `.github/actions/cargo-registry-cache/` | Shared cargo registry/git cache with `mode: restore` (read-only, for every PR job) and `mode: seed` (lookup-only on the exact key; on a miss, restores the latest prefix match, runs `cargo fetch --locked`, then saves) — so every PR reads one cache entry a push-to-main job seeds instead of each PR saving its own ref-scoped copy. |
 | `.github/actions/ci-failure-ticket/` | Checks out the repo and runs its own ticket-filing script to file a Linear ticket for a failed CI job — replaces the checkout + "File CI failure ticket" step pair duplicated near byte-for-byte across every consuming repo's `security.yml`/`ci.yml`/`main.yml` `ci-failure-ticket` jobs. The caller's job keeps its own `needs:`/`if: always() && contains(needs.*.result, 'failure')` gating. |
 | `.github/actions/commit-and-push-writeback/` | Stages, commits, and pushes generated files directly to the default branch, with fetch/rebase/push retry over concurrent pushes — replaces the writeback mechanics duplicated across mecha10-api/mecha10-dashboard/mecha10-rl's `update-status-table` jobs. |
 | `.github/actions/deps-changes/` | Runs `dorny/paths-filter` to detect dependency-manifest changes — replaces the `changes` job body duplicated across consuming repos' `security.yml` files. |
