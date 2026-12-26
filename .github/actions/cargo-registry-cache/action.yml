@@ -1,24 +1,12 @@
 name: Cargo registry cache
 description: >
-  Shared cargo registry/git cache with two modes so every rust-pr.yml PR run can share one
-  cache entry instead of each PR saving (and 10 GB-quota-busting) its own copy.
-
-  GitHub scopes a cache entry to the ref that saved it plus the default branch - a PR branch can
-  only ever read an entry saved on main or on that same PR branch, never one saved by a sibling
-  PR. rust-pr.yml previously ran `actions/cache@v6` (restore-or-save) on every PR, so every PR
-  saved its own entry under refs/pull/N/merge, nothing ever saved one on main, and every new PR
-  logged a cache miss and re-downloaded the full crates.io registry. `mode: restore` fixes the PR
-  side: read-only, so a PR never pays the 17-21s save cost or adds to the quota. `mode: seed` is
-  for a push-to-main job (added separately, in the mecha10-nodes repo) to populate the one entry
-  PRs actually reuse.
-
-  Both modes resolve the exact same cache path list and key once, in the "Resolve cargo registry
-  cache paths/key" step below, so a path or key change here can't drift between the two modes -
-  GitHub hashes the path list into cache compatibility too, not just the key.
-
-  Only registry/index, registry/cache, and git/db are cached - NOT registry/src or git/checkouts,
-  which cargo re-extracts from registry/cache and git/db on demand and which roughly double the
-  archive size for no cache-hit benefit.
+  Shared cargo registry/git cache, keyed on the workspace's Cargo.lock, so every caller reads
+  or writes the same entry instead of each saving its own copy. Use `mode: restore` in a PR/CI
+  job to read-only restore the cache (falls through to a full fetch on a miss). Use `mode: seed`
+  in a push-to-main (or similar trusted) job to populate the shared entry: on a miss it restores
+  the latest prefix match, runs `cargo fetch --locked` in `working-directory`, then saves under
+  the exact key. Both modes cache only registry/index, registry/cache, and git/db - not
+  registry/src or git/checkouts, which cargo re-extracts from those on demand.
 
 inputs:
   mode:
