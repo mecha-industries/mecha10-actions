@@ -1,0 +1,107 @@
+name: Cargo registry cache
+description: >
+  Shared cargo registry/git cache, keyed on the workspace's Cargo.lock, so every caller reads
+  or writes the same entry instead of each saving its own copy. Use `mode: restore` in a PR/CI
+  job to read-only restore the cache (falls through to a full fetch on a miss). Use `mode: seed`
+  in a push-to-main (or similar trusted) job to populate the shared entry: on a miss it restores
+  the latest prefix match, runs `cargo fetch --locked` in `working-directory`, then saves under
+  the exact key. Both modes cache only registry/index, registry/cache, and git/db - not
+  registry/src or git/checkouts, which cargo re-extracts from those on demand.
+
+inputs:
+  mode:
+    description: >
+      'restore' (read-only, for every PR job) or 'seed' (lookup-only on the exact key; on a
+      miss, restores the latest prefix match, runs `cargo fetch --locked`, then saves under the
+      exact key - for a push-to-main job only).
+    required: true
+  working-directory:
+    description: Directory (relative to the caller's checkout root) to run `cargo fetch` in, used only by mode 'seed'.
+    required: false
+    default: '.'
+
+outputs:
+  cache-hit:
+    description: >
+      'true' if the exact key was already cached - for mode 'seed' this is the exact-key lookup
+      result from before any fetch/save, so it's 'false' on the run that populates the cache.
+      Exposed mainly for the smoke test in ci.yml, which checks a seed-then-restore round trip.
+    value: ${{ steps.restore.outputs.cache-hit || steps.lookup.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate mode
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "${{ inputs.mode }}" in
+          restore|seed) ;;
+          *)
+            echo "::error::cargo-registry-cache: invalid mode '${{ inputs.mode }}' - expected 'restore' or 'seed'" >&2
+            exit 1
+            ;;
+        esac
+
+    - name: Resolve cargo home
+      id: cargo-home
+      shell: bash
+      run: echo "path=${CARGO_HOME:-$HOME/.cargo}" >> "$GITHUB_OUTPUT"
+
+    - name: Resolve cargo registry cache paths/key
+      id: vars
+      shell: bash
+      env:
+        CARGO_HOME_PATH: ${{ steps.cargo-home.outputs.path }}
+      run: |
+        set -euo pipefail
+        {
+          echo "path<<CACHE_PATH_EOF"
+          echo "${CARGO_HOME_PATH}/registry/index"
+          echo "${CARGO_HOME_PATH}/registry/cache"
+          echo "${CARGO_HOME_PATH}/git/db"
+          echo "CACHE_PATH_EOF"
+        } >> "$GITHUB_OUTPUT"
+        echo "key=cargo-registry-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}" >> "$GITHUB_OUTPUT"
+        echo "restore-key=cargo-registry-v1-${{ runner.os }}-" >> "$GITHUB_OUTPUT"
+
+    - name: Restore cargo registry cache (read-only)
+      if: inputs.mode == 'restore'
+      id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.vars.outputs.path }}
+        key: ${{ steps.vars.outputs.key }}
+        restore-keys: |
+          ${{ steps.vars.outputs.restore-key }}
+
+    - name: Look up cargo registry cache (seed, exact key only)
+      if: inputs.mode == 'seed'
+      id: lookup
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.vars.outputs.path }}
+        key: ${{ steps.vars.outputs.key }}
+        lookup-only: true
+
+    - name: Restore latest cargo registry cache prefix match (seed, on miss)
+      if: inputs.mode == 'seed' && steps.lookup.outputs.cache-hit != 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.vars.outputs.path }}
+        key: ${{ steps.vars.outputs.key }}
+        restore-keys: |
+          ${{ steps.vars.outputs.restore-key }}
+
+    - name: cargo fetch --locked (seed, on miss)
+      if: inputs.mode == 'seed' && steps.lookup.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: cargo fetch --locked
+
+    - name: Save cargo registry cache (seed, on miss)
+      if: inputs.mode == 'seed' && steps.lookup.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.vars.outputs.path }}
+        key: ${{ steps.vars.outputs.key }}

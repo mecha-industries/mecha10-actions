@@ -233,6 +233,71 @@ jobs:
           test -s .github/smoke-fixtures/rust-coverage/coverage-report.txt
           echo "run smoke test produced a non-empty lcov.info and coverage-report.txt"
 
+  cargo-registry-cache-smoke:
+    # Exercises mode 'seed' followed by mode 'restore' against the same key, directly via
+    # `uses: ./...` the way a consumer workflow reaches it - proves the cargo fetch --locked +
+    # save round trip and a later restore-only read agree on one cache entry with real content
+    # in it, not just that each step's YAML is well-formed. Uses its own fixture crate
+    # (.github/smoke-fixtures/cargo-registry-cache) with one small, dependency-free crates.io
+    # dependency and a committed Cargo.lock, so the seed step's save step archives a real
+    # .crate file rather than an empty registry/git tree.
+    #
+    # Does not assert the seed step itself starts from a miss: a GitHub Actions cache entry
+    # outlives any single run, so a re-run, a second push to this PR, or any later PR that finds
+    # the entry already on main starts from a hit, and a "must start from a miss" assertion would
+    # then fail forever. Instead, the local CARGO_HOME copies are deleted between seed and
+    # restore, so restore's cache-hit and the real .crate file found on disk afterward are both
+    # proof of the GitHub Actions cache entry's content, not leftovers already on this runner.
+    name: cargo-registry-cache action smoke test
+    runs-on: arc-catfood-rust
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Resolve cargo home
+        id: cargo-home
+        shell: bash
+        run: echo "path=${CARGO_HOME:-$HOME/.cargo}" >> "$GITHUB_OUTPUT"
+
+      - name: Seed the cargo registry cache
+        id: seed
+        uses: ./.github/actions/cargo-registry-cache
+        with:
+          mode: seed
+          working-directory: .github/smoke-fixtures/cargo-registry-cache
+
+      - name: Delete the local cargo registry cache copies
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "${{ steps.cargo-home.outputs.path }}/registry/index" \
+                 "${{ steps.cargo-home.outputs.path }}/registry/cache" \
+                 "${{ steps.cargo-home.outputs.path }}/git/db"
+          echo "deleted local registry/index, registry/cache and git/db"
+
+      - name: Restore the cargo registry cache
+        id: restore
+        uses: ./.github/actions/cargo-registry-cache
+        with:
+          mode: restore
+
+      - name: Verify the restore hit the entry and brought back a real crate
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.restore.outputs.cache-hit }}" != "true" ]]; then
+            echo "expected restore to hit the cached entry, got cache-hit=${{ steps.restore.outputs.cache-hit }}" >&2
+            exit 1
+          fi
+          if ! find "${{ steps.cargo-home.outputs.path }}/registry/cache" -name 'cfg-if-*.crate' 2>/dev/null | grep -q .; then
+            echo "expected a cfg-if-*.crate file back under registry/cache after restore" >&2
+            exit 1
+          fi
+          echo "restore hit the cached entry and a real cfg-if crate file is back under registry/cache"
+
   setup-sccache-cache-mode-smoke:
     # Exercises the new setup-sccache-cache-mode action directly (not from inside
     # rust-coverage-run/collect/report) - the whole point of this action is to let a plain
