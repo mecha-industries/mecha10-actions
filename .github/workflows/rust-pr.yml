@@ -330,8 +330,15 @@ jobs:
         with:
           fast-linker: ${{ inputs.fast-linker }}
 
+      - name: Skip cargo clippy (no crate affected)
+        if: ${{ inputs.enable_changes && needs.changes.outputs.crate-scope == 'none' }}
+        shell: bash
+        run: |
+          echo "Skipping cargo clippy: crate-scope is 'none' (this PR affects no Rust crate)."
+
       - name: cargo clippy
         id: clippy
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: mecha-industries/mecha10-actions/.github/actions/rust-clippy@main
         with:
           crate-scope: ${{ needs.changes.outputs.crate-scope || 'workspace' }}
@@ -385,28 +392,39 @@ jobs:
           enable-rust-cache: false
           fast-linker: ${{ inputs.fast-linker }}
 
+      - name: Skip cargo nextest (no crate affected)
+        if: ${{ inputs.enable_changes && needs.changes.outputs.crate-scope == 'none' }}
+        run: |
+          echo "Skipping cargo nextest: crate-scope is 'none' (this PR affects no Rust crate)."
+
       - name: Cache cargo registry/git
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: mecha-industries/mecha10-actions/.github/actions/cargo-registry-cache@main
         with:
           mode: restore
 
       - name: Pick a per-job sccache server port
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         run: '[ -n "${SCCACHE_SERVER_PORT:-}" ] || echo "SCCACHE_SERVER_PORT=$((4300 + RANDOM % 2000))" >> "$GITHUB_ENV"'
 
       - name: Set up sccache
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: mozilla-actions/sccache-action@v0.0.5
 
       - name: Configure sccache cache mode (main writes, branches read-only)
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: mecha-industries/mecha10-actions/.github/actions/setup-sccache-cache-mode@main
         with:
           working-directory: ${{ inputs.working-directory }}
           sccache-cache-mode-script: ${{ inputs.sccache-cache-mode-script }}
 
       - name: Install cargo-nextest
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: taiki-e/install-action@nextest
 
       - name: Compute nextest scope args
         id: scope
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         run: |
           {
             echo "args<<SCOPE_ARGS_EOF"
@@ -425,6 +443,7 @@ jobs:
 
       - name: cargo nextest run
         id: nextest
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: mecha-industries/mecha10-actions/.github/actions/run-cargo-with-sccache-fallback@main
         with:
           working-directory: ${{ inputs.working-directory }}
@@ -475,25 +494,34 @@ jobs:
           enable-rust-cache: false
           fast-linker: ${{ inputs.fast-linker }}
 
+      - name: Skip cargo clippy and cargo nextest (no crate affected)
+        if: ${{ inputs.enable_changes && needs.changes.outputs.crate-scope == 'none' }}
+        run: |
+          echo "Skipping cargo clippy and cargo nextest: crate-scope is 'none' (this PR affects no Rust crate)."
+
       - name: Cache cargo registry/git
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: mecha-industries/mecha10-actions/.github/actions/cargo-registry-cache@main
         with:
           mode: restore
 
       - name: Pick a per-job sccache server port
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         run: '[ -n "${SCCACHE_SERVER_PORT:-}" ] || echo "SCCACHE_SERVER_PORT=$((4300 + RANDOM % 2000))" >> "$GITHUB_ENV"'
 
       - name: Set up sccache
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: mozilla-actions/sccache-action@v0.0.5
 
       - name: Configure sccache cache mode (main writes, branches read-only)
+        if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: mecha-industries/mecha10-actions/.github/actions/setup-sccache-cache-mode@main
         with:
           working-directory: ${{ inputs.working-directory }}
           sccache-cache-mode-script: ${{ inputs.sccache-cache-mode-script }}
 
       - name: Install cargo-nextest
-        if: inputs.enable_test
+        if: ${{ inputs.enable_test && !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: taiki-e/install-action@nextest
 
       - name: cargo fmt --check
@@ -509,7 +537,7 @@ jobs:
 
       - name: cargo clippy
         id: clippy
-        if: inputs.enable_clippy
+        if: ${{ inputs.enable_clippy && !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         uses: mecha-industries/mecha10-actions/.github/actions/rust-clippy@main
         with:
           crate-scope: ${{ needs.changes.outputs.crate-scope || 'workspace' }}
@@ -519,7 +547,7 @@ jobs:
 
       - name: Compute nextest scope args
         id: scope
-        if: inputs.enable_test
+        if: ${{ inputs.enable_test && !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         run: |
           {
             echo "args<<SCOPE_ARGS_EOF"
@@ -538,7 +566,7 @@ jobs:
 
       - name: cargo nextest run
         id: nextest
-        if: inputs.enable_test
+        if: ${{ inputs.enable_test && !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
         continue-on-error: true
         uses: mecha-industries/mecha10-actions/.github/actions/run-cargo-with-sccache-fallback@main
         with:
