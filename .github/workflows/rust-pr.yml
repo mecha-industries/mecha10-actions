@@ -409,7 +409,7 @@ jobs:
 
       - name: Set up sccache
         if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
-        uses: mozilla-actions/sccache-action@v0.0.5
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure sccache cache mode (main writes, branches read-only)
         if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
@@ -511,7 +511,7 @@ jobs:
 
       - name: Set up sccache
         if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
-        uses: mozilla-actions/sccache-action@v0.0.5
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure sccache cache mode (main writes, branches read-only)
         if: ${{ !(inputs.enable_changes && needs.changes.outputs.crate-scope == 'none') }}
