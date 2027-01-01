@@ -90,7 +90,7 @@ runs:
         set -euo pipefail
 
         YEAR=$(date +%y)
-        DAY_OF_YEAR=$(date +%j)
+        DAY_OF_YEAR=$((10#$(date +%j)))
         CALVER_BASE="${YEAR}.${DAY_OF_YEAR}"
 
         CURRENT_VERSION=$(eval "$CURRENT_VERSION_COMMAND")
